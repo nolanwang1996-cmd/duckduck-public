@@ -1,0 +1,287 @@
+/**
+ * 📦 资源管理 (v99.0)
+ * 新增：救急饲料图标
+ */
+const { CLOUD_ROOT, CONF } = require('./config.js');
+
+const AUDIO_SRC = {
+    bgm: CLOUD_ROOT + 'audio/bgm.mp3',
+    quack: CLOUD_ROOT + 'audio/quack.mp3', 
+    btn: CLOUD_ROOT + 'audio/btn.mp3',
+    cut: CLOUD_ROOT + 'audio/cut.mp3',
+    coin: CLOUD_ROOT + 'audio/coin.mp3'
+};
+
+const audioContexts = {};
+for (let key in AUDIO_SRC) {
+    let ctx = wx.createInnerAudioContext();
+    ctx.src = AUDIO_SRC[key];
+    if (key === 'bgm' || key === 'quack') { ctx.loop = true; ctx.volume = (key === 'quack') ? 0.4 : 0.6; }
+    audioContexts[key] = ctx;
+}
+
+const AUDIO = {
+    checkBGM: (state) => {
+        if (!state || !state.settings) return;
+        let shouldPlayBGM = state.settings.bgm && !state.isNight;
+        let bgmCtx = audioContexts['bgm'];
+        if (shouldPlayBGM) { if (bgmCtx.paused) bgmCtx.play(); } else { if (!bgmCtx.paused) bgmCtx.pause(); }
+        let hasDucks = state.ducks && state.ducks.length > 0;
+        let shouldPlayQuack = state.settings.bgm && hasDucks;
+        let quackCtx = audioContexts['quack'];
+        if (shouldPlayQuack) { if (quackCtx.paused) quackCtx.play(); } else { if (!quackCtx.paused) quackCtx.pause(); }
+    },
+    play: (key) => {
+        if (key === 'bgm' || key === 'quack') return;
+        try {
+            const { state } = require('./model.js'); 
+            if (state && state.settings && !state.settings.audio) return;
+            if (audioContexts[key]) {
+                if (!audioContexts[key].loop) audioContexts[key].seek(0);
+                audioContexts[key].play();
+            }
+        } catch(e) {}
+    },
+    stop: (key) => { if (audioContexts[key]) audioContexts[key].stop(); }
+};
+
+const IMG = {
+  icon_net_hand: wx.createImage(),
+    bg: wx.createImage(), bg_lobby: wx.createImage(), logo_duck: wx.createImage(), panel_lobby: wx.createImage(),
+    btn_start: wx.createImage(), icon_rank: wx.createImage(), icon_guide: wx.createImage(), icon_mail: wx.createImage(),
+    avatar: wx.createImage(), btn_coin: wx.createImage(), icon_coin: wx.createImage(), icon_lv: wx.createImage(),
+    icon_home: wx.createImage(), icon_duck_male: wx.createImage(), icon_duck_female: wx.createImage(), icon_roast: wx.createImage(),
+    btn_sun: wx.createImage(), icon_sun: wx.createImage(), moon: wx.createImage(),
+    btn_green: wx.createImage(), btn_blue: wx.createImage(), btn_close: wx.createImage(),
+    fail: wx.createImage(), again: wx.createImage(), sickle: wx.createImage(),
+    item_seed: wx.createImage(), item_dog: wx.createImage(), item_goose: wx.createImage(), item_potion: wx.createImage(), icon_net: wx.createImage(), icon_firefly: wx.createImage(),
+    item_fodder_sos: wx.createImage(), // 🟢 新增救急饲料图标
+    duck: wx.createImage(), black_swan: wx.createImage(), 
+    duck_sick: wx.createImage(), duck_starve_1: wx.createImage(), duck_starve_2: wx.createImage(), duck_overeat: wx.createImage(),
+    skull: wx.createImage(),
+    lotus_1: wx.createImage(), lotus_2: wx.createImage(), lotus_3: wx.createImage(), lotus_4: wx.createImage(),
+    garbage_1: wx.createImage(), garbage_2: wx.createImage(), chest: wx.createImage(),
+    btn_arrow_left: wx.createImage(), btn_arrow_right: wx.createImage(),
+    icon_game_club: wx.createImage(),
+    duck_green: wx.createImage(),
+    dog_sit: wx.createImage(), dog_run: wx.createImage(), dog_eat: wx.createImage(), dog_sleep: wx.createImage(),
+    dog_leave1: wx.createImage(), dog_leave2: wx.createImage(), dog_leave3: wx.createImage(), dog_bg: wx.createImage(), dog_bowl: wx.createImage(),
+    icon_weasel: wx.createImage(), nuke: wx.createImage(),
+    icon_warehouse: wx.createImage(), icon_clipboard: wx.createImage(), icon_bag: wx.createImage(), icon_stewed_goose: wx.createImage(),
+    plants: []  // 🟢 [资源重构] plants 仍在使用，保留；ducks_m/ducks_w 已移除（见下方注释）
+    // 🟢 [资源重构] 停止使用旧鸭子数组（先注释，确认新鸭生效后再删除图片文件）
+    // ducks_m: [], ducks_w: []
+};
+
+// 图片源
+IMG.bg.src = 'images/bg.jpg'; IMG.bg_lobby.src = 'images/bg_lobby.jpg'; IMG.logo_duck.src = 'images/game_logo.png'; IMG.panel_lobby.src = 'images/panel_lobby.png';
+IMG.btn_start.src = 'images/btn_start.png'; IMG.icon_guide.src = 'images/icon_guide.png'; IMG.icon_mail.src = 'images/icon_mail.png';
+IMG.avatar.src = 'images/avatar.png'; IMG.btn_coin.src = 'images/btn_coin.png'; IMG.icon_lv.src = 'images/icon_lv.png'; IMG.icon_home.src = 'images/icon_home.png';
+// 🟢 [资源重构] icon_coin 和 icon_rank 已移至 images/new/ 加载（见下方）
+IMG.icon_duck_male.src = 'images/icon_duck_male.png'; IMG.icon_duck_female.src = 'images/icon_duck_female.png'; IMG.icon_roast.src = 'images/icon_roast.png';
+IMG.icon_net_hand.src = 'images/icon_net_hand.png'
+IMG.btn_sun.src = 'images/btn_sun.png'; IMG.icon_sun.src = 'images/icon_sun.png'; IMG.moon.src = 'images/moon.png';
+IMG.btn_green.src = 'images/btn_green.png'; IMG.btn_blue.src = 'images/btn_blue.png'; IMG.btn_close.src = 'images/btn_close.png';
+IMG.fail.src = 'images/fail.png'; IMG.again.src = 'images/again.png'; IMG.sickle.src = 'images/sickle.png';
+IMG.item_seed.src = 'images/icon_seed.png'; IMG.item_dog.src = 'images/dog.png'; IMG.item_goose.src = 'images/icon_goose.png'; IMG.item_potion.src = 'images/icon_potion.png'; IMG.icon_net.src = 'images/icon_net.png'; IMG.icon_firefly.src = 'images/icon_firefly.png';
+IMG.item_fodder_sos.src = 'images/fodder_sos.png'; // 🟢 确保本地文件名是这个，或者你自己改名
+// 🟢 [杜绝老鸭回退] 默认鸭也指向新鸭素材（仍保留 IMG.duck 作为 fallback）
+IMG.duck.src = 'images/duck/duckduck_Cleaner.png'; IMG.black_swan.src = 'images/black_swan.png'; 
+IMG.duck_sick.src = 'images/duck_sick.png'; IMG.duck_starve_1.src = 'images/duck_die_1.png'; IMG.duck_starve_2.src = 'images/duck_die_1-2.png'; IMG.duck_overeat.src = 'images/duck_die_4.png';
+IMG.skull.src = 'images/skull.png';
+IMG.lotus_1.src = 'images/icon_lotus_1.png'; IMG.lotus_2.src = 'images/icon_lotus_2.png'; IMG.lotus_3.src = 'images/icon_lotus_3.png'; IMG.lotus_4.src = 'images/icon_lotus_4.png';
+IMG.garbage_1.src = 'images/garbage_1.png'; IMG.garbage_2.src = 'images/garbage_2.png'; IMG.chest.src = 'images/chest.png';
+IMG.btn_arrow_left.src = 'images/btn_arrow_left.png'; IMG.btn_arrow_right.src = 'images/btn_arrow_right.png';
+IMG.icon_game_club.src = 'images/icon_game-club.png'; 
+IMG.duck_green.src = 'images/duck_green.png';
+IMG.dog_sit.src = 'images/dog_sit.png'; IMG.dog_run.src = 'images/dog_run.png'; IMG.dog_eat.src = 'images/dog_eat.png'; IMG.dog_sleep.src = 'images/dog_sleep.png';
+IMG.dog_leave1.src = 'images/dog_leave1.png'; IMG.dog_leave2.src = 'images/dog_leave2.png'; IMG.dog_leave3.src = 'images/dog_leave3.png'; IMG.dog_bg.src = 'images/dog_bg.png'; IMG.dog_bowl.src = 'images/dog_bowl.png';
+IMG.icon_weasel.src = 'images/icon_weasel.png'; IMG.nuke.src = 'images/nuke.png';
+IMG.icon_warehouse.src = 'images/icon_warehouse.png'; IMG.icon_clipboard.src = 'images/icon_clipboard.png'; IMG.icon_bag.src = 'images/icon_bag.png'; IMG.icon_stewed_goose.src = 'images/icon_stewed_goose.png';
+// 🐟 Level 6: 变异生态系统素材
+IMG.fish_fry = wx.createImage(); IMG.fish_adult = wx.createImage(); IMG.fish_monster = wx.createImage();
+IMG.toxic_poop = wx.createImage(); IMG.fishing_rod = wx.createImage(); IMG.hook = wx.createImage();
+IMG.plant_p = wx.createImage();  // 紫色变异浮萍
+IMG.fish_fry.src = 'images/fish_fry.png'; IMG.fish_adult.src = 'images/fish_adult.png'; IMG.fish_monster.src = 'images/fish_monster.png';
+IMG.toxic_poop.src = 'images/toxic_poop.png'; IMG.fishing_rod.src = 'images/fishing_rod.png'; IMG.hook.src = 'images/hook.png';
+IMG.plant_p.src = 'images/plant_p.png';
+
+// 🟢 [资源重构] plants 仍需加载（Plant.draw 在使用），ducks_m/ducks_w 已移除
+for (let i = 1; i <= 4; i++) { let p = wx.createImage(); p.src = `images/plant${i}.png`; IMG.plants.push(p); }
+// 🟢 [资源重构] 停止加载旧鸭子数组（先注释，确认新鸭生效后再删除图片文件）
+// const MAX_ASSET_LEVEL = 6; 
+// for (let i = 1; i <= MAX_ASSET_LEVEL; i++) { let m = wx.createImage(); m.src = `images/m_duck_lv${i}.png`; IMG.ducks_m[i] = m; let w = wx.createImage(); w.src = `images/w_duck_lv${i}.png`; IMG.ducks_w[i] = w; }
+
+// 🟢 [资源重构] 旧鸭子资源已移至 duckSprites 对象（见下方）
+
+// 🟢 [水面游泳感] 预加载水波纹资源
+IMG.ripple_soft = wx.createImage();
+IMG.ripple_soft.src = 'images/fx/ripple_soft.png';
+IMG.ripple_soft.onerror = () => console.warn('[资源] 加载失败: images/fx/ripple_soft.png (将使用占位绘制)');
+
+// 🟢 [资源重构] 水面背景（从 images/pond/ 加载）
+IMG.pond_normal = wx.createImage();
+IMG.pond_drought = wx.createImage();
+IMG.pond_frozen = wx.createImage();
+IMG.pond_polluted = wx.createImage();
+IMG.pond_normal.src = 'images/pond/pond_water_normal.png';
+IMG.pond_drought.src = 'images/pond/pond_water_drought.png';
+IMG.pond_frozen.src = 'images/pond/pond_water_frozen.png';
+IMG.pond_polluted.src = 'images/pond/pond_water_polluted.png';
+IMG.pond_normal.onerror = () => console.warn('[ASSET_MISSING]', 'pond_normal', 'images/pond/pond_water_normal.png');
+IMG.pond_drought.onerror = () => console.warn('[ASSET_MISSING]', 'pond_drought', 'images/pond/pond_water_drought.png');
+IMG.pond_frozen.onerror = () => console.warn('[ASSET_MISSING]', 'pond_frozen', 'images/pond/pond_water_frozen.png');
+IMG.pond_polluted.onerror = () => console.warn('[ASSET_MISSING]', 'pond_polluted', 'images/pond/pond_water_polluted.png');
+IMG.pond_normal.onload = () => console.log('[ASSET_OK]', 'pond_normal', IMG.pond_normal.src);
+IMG.pond_drought.onload = () => console.log('[ASSET_OK]', 'pond_drought', IMG.pond_drought.src);
+IMG.pond_frozen.onload = () => console.log('[ASSET_OK]', 'pond_frozen', IMG.pond_frozen.src);
+IMG.pond_polluted.onload = () => console.log('[ASSET_OK]', 'pond_polluted', IMG.pond_polluted.src);
+
+// 🟢 [资源重构] 天气覆盖层（从 images/weather/ 加载）
+IMG.overlay_rain = wx.createImage();
+IMG.overlay_snow = wx.createImage();
+IMG.overlay_fog = wx.createImage();
+IMG.overlay_heat = wx.createImage();
+IMG.overlay_rain.src = 'images/weather/overlay_rain.png';
+IMG.overlay_snow.src = 'images/weather/overlay_snow.png';
+IMG.overlay_fog.src = 'images/weather/overlay_fog.png';
+IMG.overlay_heat.src = 'images/weather/overlay_heat.png';
+IMG.overlay_rain.onerror = () => console.warn('[ASSET_MISSING]', 'overlay_rain', 'images/weather/overlay_rain.png');
+IMG.overlay_snow.onerror = () => console.warn('[ASSET_MISSING]', 'overlay_snow', 'images/weather/overlay_snow.png');
+IMG.overlay_fog.onerror = () => console.warn('[ASSET_MISSING]', 'overlay_fog', 'images/weather/overlay_fog.png');
+IMG.overlay_heat.onerror = () => console.warn('[ASSET_MISSING]', 'overlay_heat', 'images/weather/overlay_heat.png');
+IMG.overlay_rain.onload = () => console.log('[ASSET_OK]', 'overlay_rain', IMG.overlay_rain.src);
+IMG.overlay_snow.onload = () => console.log('[ASSET_OK]', 'overlay_snow', IMG.overlay_snow.src);
+IMG.overlay_fog.onload = () => console.log('[ASSET_OK]', 'overlay_fog', IMG.overlay_fog.src);
+IMG.overlay_heat.onload = () => console.log('[ASSET_OK]', 'overlay_heat', IMG.overlay_heat.src);
+
+// 🟢 [清理] 项目中不存在 images/ui/ 目录，移除这批预加载避免刷 ENOENT
+// （统一使用 images/icon/ 下的 icon_*，以及本文件后续的 HUD 图标资源）
+
+// 🟢 [资源重构] 新鸭素材已移至 duckSprites 对象（见下方）
+
+// 🟢 [资源重构] 新鸭子 sprite 映射（统一从 images/duck/ 加载，使用 duckSprites 对象）
+IMG.duckSprites = {};
+const duckSpriteMap = {
+    // 🟢 为了“肉眼可见已换新鸭”，normal 也映射到新鸭素材（否则会一直看起来像没换）
+    normal: 'images/duck/duckduck_Cleaner.png',
+    cleaner: 'images/duck/duckduck_Cleaner.png',
+    golden: 'images/duck/duckduck_Golden.png',
+    cold_resistant: 'images/duck/duckduck_Cold.png',
+    night: 'images/duck/duckduck_Night.png',
+    saver: 'images/duck/duckduck_Saver.png',
+    filter: 'images/duck/duckduck_Filter.png',
+    breeder: 'images/duck/duckduck_Breeder.png',
+    gambler: 'images/duck/duckduck_Gambler.png',
+    elder: 'images/duck/duckduck_Elder.png'
+};
+
+// 🟢 [批次2] 统一 sprite 路径：从 ducks.json/CONF.DUCK_TYPES 自动补全所有鸭子的 sprite
+// - 这样新增 duck_* 也不会回退到老鸭（IMG.duck）
+try {
+    const allTypes = (CONF && CONF.DUCK_TYPES) ? CONF.DUCK_TYPES : {};
+    Object.keys(allTypes).forEach((typeId) => {
+        const sp = allTypes[typeId] && allTypes[typeId].sprite;
+        if (sp && !duckSpriteMap[typeId]) {
+            duckSpriteMap[typeId] = sp;
+        }
+    });
+} catch (e) {
+    // ignore
+}
+for (let key in duckSpriteMap) {
+    IMG.duckSprites[key] = wx.createImage();
+    IMG.duckSprites[key].src = duckSpriteMap[key];
+    IMG.duckSprites[key].onerror = () => console.warn('[ASSET_MISSING]', `duckSprites.${key}`, duckSpriteMap[key]);
+    IMG.duckSprites[key].onload = () => console.log('[ASSET_OK]', `duckSprites.${key}`, IMG.duckSprites[key].src);
+}
+
+// 🟢 [资源重构] HUD图标（从 images/icon/ 加载）
+// coin/target（icon_coin 和 icon_rank 已在上面定义，这里只更新路径）
+IMG.icon_coin.src = 'images/icon/icon_coin.png';
+IMG.icon_target = wx.createImage(); IMG.icon_target.src = 'images/icon/icon_target.png';
+// 右侧菜单
+IMG.icon_barn = wx.createImage(); IMG.icon_barn.src = 'images/icon/icon_barn.png';
+IMG.icon_shop = wx.createImage(); IMG.icon_shop.src = 'images/icon/icon_shop.png';
+IMG.icon_warehouse = wx.createImage(); IMG.icon_warehouse.src = 'images/icon/icon_warehouse.png';
+IMG.icon_quest = wx.createImage(); IMG.icon_quest.src = 'images/icon/icon_quest.png';
+IMG.icon_pause = wx.createImage(); IMG.icon_pause.src = 'images/icon/icon_pause.png';
+IMG.icon_settings = wx.createImage(); IMG.icon_settings.src = 'images/icon/icon_settings.png';
+// 底部状态
+IMG.icon_density = wx.createImage(); IMG.icon_density.src = 'images/icon/icon_density.png';
+IMG.icon_overflow = wx.createImage(); IMG.icon_overflow.src = 'images/icon/icon_overflow.png';
+IMG.icon_warning = wx.createImage(); IMG.icon_warning.src = 'images/icon/icon_warning.png';
+// 环境
+IMG.icon_day = wx.createImage(); IMG.icon_day.src = 'images/icon/icon_day.png';
+IMG.icon_night = wx.createImage(); IMG.icon_night.src = 'images/icon/icon_night.png';
+IMG.icon_cold = wx.createImage(); IMG.icon_cold.src = 'images/icon/icon_cold.png';
+IMG.icon_heat = wx.createImage(); IMG.icon_heat.src = 'images/icon/icon_heat.png';
+IMG.icon_fog = wx.createImage(); IMG.icon_fog.src = 'images/icon/icon_fog.png';
+IMG.icon_polluted = wx.createImage(); IMG.icon_polluted.src = 'images/icon/icon_polluted.png';
+// 市场
+IMG.icon_market_up = wx.createImage(); IMG.icon_market_up.src = 'images/icon/icon_market_up.png';
+IMG.icon_market_down = wx.createImage(); IMG.icon_market_down.src = 'images/icon/icon_market_down.png';
+IMG.icon_market_flat = wx.createImage(); IMG.icon_market_flat.src = 'images/icon/icon_market_flat.png';
+// 通用
+IMG.icon_refresh = wx.createImage(); IMG.icon_refresh.src = 'images/icon/icon_refresh.png';
+IMG.icon_back = wx.createImage(); IMG.icon_back.src = 'images/icon/icon_back.png';
+IMG.icon_close = wx.createImage(); IMG.icon_close.src = 'images/icon/icon_close.png';
+IMG.icon_rank.src = 'images/icon/icon_rank.png';
+// 添加资源自检（icon_coin 和 icon_rank 已经在 IMG 对象中定义，其他需要先创建）
+const hudIcons = ['icon_target', 'icon_barn', 'icon_shop', 'icon_quest', 'icon_pause', 'icon_settings',
+    'icon_density', 'icon_overflow', 'icon_warning', 'icon_day', 'icon_night', 'icon_cold', 'icon_heat', 'icon_fog',
+    'icon_polluted', 'icon_market_up', 'icon_market_down', 'icon_market_flat', 'icon_refresh', 'icon_back', 'icon_close'];
+// icon_coin 和 icon_rank 单独处理
+IMG.icon_coin.onerror = () => console.warn('[ASSET_MISSING]', 'icon_coin', IMG.icon_coin.src);
+IMG.icon_coin.onload = () => console.log('[ASSET_OK]', 'icon_coin', IMG.icon_coin.src);
+IMG.icon_rank.onerror = () => console.warn('[ASSET_MISSING]', 'icon_rank', IMG.icon_rank.src);
+IMG.icon_rank.onload = () => console.log('[ASSET_OK]', 'icon_rank', IMG.icon_rank.src);
+hudIcons.forEach(name => {
+    if (IMG[name]) {
+        IMG[name].onerror = () => console.warn('[ASSET_MISSING]', name, IMG[name].src);
+        IMG[name].onload = () => console.log('[ASSET_OK]', name, IMG[name].src);
+    }
+});
+
+// 🟢 [资源重构] 鸭子状态覆盖（从 images/duck_status/ 加载）
+IMG.duck_status_cold = wx.createImage(); IMG.duck_status_cold.src = 'images/duck_status/duck_status_cold.png';
+IMG.duck_status_night = wx.createImage(); IMG.duck_status_night.src = 'images/duck_status/duck_status_night.png';
+IMG.duck_status_old = wx.createImage(); IMG.duck_status_old.src = 'images/duck_status/duck_status_old.png';
+IMG.duck_status_prime = wx.createImage(); IMG.duck_status_prime.src = 'images/duck_status/duck_status_prime.png';
+IMG.duck_status_cold.onerror = () => console.warn('[ASSET_MISSING]', 'duck_status_cold', 'images/duck_status/duck_status_cold.png');
+IMG.duck_status_night.onerror = () => console.warn('[ASSET_MISSING]', 'duck_status_night', 'images/duck_status/duck_status_night.png');
+IMG.duck_status_old.onerror = () => console.warn('[ASSET_MISSING]', 'duck_status_old', 'images/duck_status/duck_status_old.png');
+IMG.duck_status_prime.onerror = () => console.warn('[ASSET_MISSING]', 'duck_status_prime', 'images/duck_status/duck_status_prime.png');
+IMG.duck_status_cold.onload = () => console.log('[ASSET_OK]', 'duck_status_cold', IMG.duck_status_cold.src);
+IMG.duck_status_night.onload = () => console.log('[ASSET_OK]', 'duck_status_night', IMG.duck_status_night.src);
+IMG.duck_status_old.onload = () => console.log('[ASSET_OK]', 'duck_status_old', IMG.duck_status_old.src);
+IMG.duck_status_prime.onload = () => console.log('[ASSET_OK]', 'duck_status_prime', IMG.duck_status_prime.src);
+
+// 🟢 [资源重构] 浮萍密度图（统一从 images/new/ 加载）
+IMG.duckweed_normal = wx.createImage(); IMG.duckweed_normal.src = 'images/new/duckweed_normal.png';
+IMG.duckweed_dense = wx.createImage(); IMG.duckweed_dense.src = 'images/new/duckweed_dense.png';
+IMG.duckweed_overflow = wx.createImage(); IMG.duckweed_overflow.src = 'images/new/duckweed_overflow.png';
+IMG.duckweed_normal.onerror = () => console.warn('[ASSET_MISSING]', 'duckweed_normal', 'images/new/duckweed_normal.png');
+IMG.duckweed_dense.onerror = () => console.warn('[ASSET_MISSING]', 'duckweed_dense', 'images/new/duckweed_dense.png');
+IMG.duckweed_overflow.onerror = () => console.warn('[ASSET_MISSING]', 'duckweed_overflow', 'images/new/duckweed_overflow.png');
+IMG.duckweed_normal.onload = () => console.log('[ASSET_OK]', 'duckweed_normal', IMG.duckweed_normal.src);
+IMG.duckweed_dense.onload = () => console.log('[ASSET_OK]', 'duckweed_dense', IMG.duckweed_dense.src);
+IMG.duckweed_overflow.onload = () => console.log('[ASSET_OK]', 'duckweed_overflow', IMG.duckweed_overflow.src);
+
+CONF.SHOP_ITEMS[0].icon = IMG.icon_firefly;
+CONF.SHOP_ITEMS[1].icon = IMG.item_potion;
+CONF.SHOP_ITEMS[2].icon = IMG.item_goose;
+CONF.SHOP_ITEMS[3].icon = IMG.item_dog; 
+CONF.SHOP_ITEMS[4].icon = IMG.item_seed;
+CONF.SHOP_ITEMS[5].icon = IMG.icon_weasel; 
+CONF.SHOP_ITEMS[6].icon = IMG.icon_net;
+CONF.SHOP_ITEMS[7].icon = IMG.nuke;
+
+if(IMG.icon_net) CONF.SHOP_ITEMS[6].icon = IMG.icon_net; 
+CONF.SHOP_ITEMS[5].icon = IMG.icon_net;
+
+// 🟢 [需求6] 初始化新道具配置系统的图标
+const { initItemIcons } = require('./config_items.js');
+initItemIcons(); 
+
+module.exports = { IMG, AUDIO };

@@ -1,0 +1,760 @@
+/**
+ * 🎨 UI布局统一源 (v1.0)
+ * 统一所有UI坐标计算，彻底解决点击错位问题
+ */
+const { screenWidth, screenHeight, topOffset } = require('./env.js');
+
+// 🟢 [UI布局] 以 750×1334 为设计基准：等比缩放 + 居中（避免比例被拉伸导致“很丑”）
+const DESIGN_W = 750;
+const DESIGN_H = 1334;
+const scale = Math.min(
+    screenWidth / DESIGN_W,
+    Math.max(0.2, (screenHeight - topOffset) / DESIGN_H)
+);
+// 🟢 顶部对齐（不再垂直居中），避免 HUD “飘”导致不协调
+const offsetX = Math.round((screenWidth - DESIGN_W * scale) / 2);
+const offsetY = Math.round(topOffset);
+const X = (v) => Math.round(offsetX + v * scale);
+const Y = (v) => Math.round(offsetY + v * scale);
+const W = (v) => Math.round(v * scale);
+const H = (v) => Math.round(v * scale);
+
+/**
+ * 🟢 [资源重构] 获取顶部HUD布局（750×1334竖屏原型图）
+ * @returns {Object} 包含头像、名字、等级、金币、进度条等位置信息
+ */
+function getTopHudLayout() {
+    // 🎯 Cursor UI 指令：顶部状态栏重构（固定 120px 高度）
+    const topHeight = 120;
+    const topBar = { x: 0, y: topOffset, w: screenWidth, h: topHeight };
+
+    // 左侧卡片（x:20, y:20, w:260, h:80）
+    const leftCard = {
+        x: 20,
+        y: topOffset + 20,
+        w: 260,
+        h: 80,
+        r: 16
+    };
+
+    // 右侧经济卡片（x:屏宽-300, y:20, w:280, h:80）
+    const econCard = {
+        x: Math.max(20, screenWidth - 300),
+        y: topOffset + 20,
+        w: 280,
+        h: 80,
+        r: 16
+    };
+
+    // 金币/目标锚点（用于飞行动画的终点）
+    const coinAnchor = { x: econCard.x + 28, y: econCard.y + 26 };
+    const targetAnchor = { x: econCard.x + 28, y: econCard.y + 58 };
+
+    return { topHeight, topBar, leftCard, econCard, coinAnchor, targetAnchor };
+}
+
+/**
+ * 🟢 [资源重构] 获取右侧图标布局（750×1334竖屏原型图）
+ * 右侧菜单容器：x=750-20-120, y=160, w=120, h=520（5个按钮等间距）
+ * @returns {Object} 包含鸭棚/商店/任务/暂停/设置按钮的rect
+ */
+function getRightIconLayout() {
+    // C1：右侧 5 个按钮（从上到下）
+    const iconSize = 48;
+    // 🟢 更紧凑一点（截图里间距偏大）
+    const iconGap = 26;
+    const rightX = screenWidth - 18 - iconSize;
+    const firstIconY = topOffset + 110; // 避开微信胶囊
+
+    return {
+        iconSize,
+        iconGap,
+        rightX,
+        firstIconY,
+        // barn（可留但不是必须）
+        barn: { x: rightX, y: firstIconY + (iconSize + iconGap) * 0, w: iconSize, h: iconSize },
+        // supply（由原 shop+bag 合并）
+        supply: { x: rightX, y: firstIconY + (iconSize + iconGap) * 1, w: iconSize, h: iconSize },
+        // warehouse（生鲜仓库：蛋/产品）
+        warehouse: { x: rightX, y: firstIconY + (iconSize + iconGap) * 2, w: iconSize, h: iconSize },
+        // quest
+        quest: { x: rightX, y: firstIconY + (iconSize + iconGap) * 3, w: iconSize, h: iconSize },
+        // settings（暂停可合并进设置页）
+        settings: { x: rightX, y: firstIconY + (iconSize + iconGap) * 4, w: iconSize, h: iconSize },
+        // 兼容：Level 4 夜晚“跳过黑夜(AD)”按钮
+        nightSkip: { x: screenWidth - 18 - 130, y: topOffset + 110 + (iconSize + iconGap) * 5, w: 130, h: 40 }
+    };
+}
+
+/**
+ * 🟢 [资源重构] 获取底部控制布局（750×1334竖屏原型图）
+ * 底部密度条：x=20, y=1334-210, w=750-40-220, h=52
+ * 底部环境胶囊：x=750-20-200, y=1334-210, w=200, h=52
+ * 事件条：x=20, y=1334-145, w=710, h=60
+ * 快捷购买条：x=20, y=1334-75, w=710, h=45
+ * @returns {Object} 包含太阳滑条、密度条、环境胶囊、事件条、快捷购买条等rect
+ */
+function getBottomControlsLayout() {
+    // C1：新底部结构（复合条 + 两按钮）
+    // 🟢 [需求] 底部区域距离底部20px
+    const safeBottom = 20; // 距离底部20px
+    
+    const combinedW = screenWidth * 0.86;
+    const combinedX = (screenWidth - combinedW) / 2;
+    const combinedH = 24;
+    const splitX = combinedX + combinedW * 0.55; // 左环境55%，右风险45%
+
+    const btnH = Math.floor(66 * 0.7 * 1.2); // 🟢 高度增加20%（原66*0.7，现增加20%）
+    const gap = 14;
+    const btnW = (combinedW - gap) / 2;
+    
+    // 🟢 [需求] 从底部向上计算：按钮底部距离屏幕底边20px
+    const btnY = screenHeight - safeBottom - btnH;
+    const combinedY = btnY - 40; // 复合条在按钮上方40px
+    const panelTopY = combinedY - 18; // 面板顶部在复合条上方18px
+    const bottomPanelH = screenHeight - panelTopY - safeBottom; // 计算实际面板高度
+
+    // 密度条（生态进度条）
+    const densityBarW = combinedW * 0.55; // 左55%
+    const densityBarX = combinedX;
+    const densityBarY = combinedY;
+    const densityBarH = combinedH;
+    
+    // 环境胶囊（包含太阳滑条）
+    const envCapsuleW = combinedW * 0.45; // 右45%
+    const envCapsuleX = combinedX + densityBarW;
+    const envCapsuleY = combinedY;
+    const envCapsuleH = combinedH;
+    
+    // 太阳滑条（在环境胶囊内）
+    const sunTrackW = envCapsuleW - 20;
+    const sunTrackX = envCapsuleX + 10;
+    const sunTrackY = envCapsuleY + Math.floor(envCapsuleH * 0.3);
+    const sunTrackH = Math.max(8, Math.floor(envCapsuleH * 0.4));
+    const sunIconSize = 20;
+    const sunIconOffset = sunIconSize / 2;
+
+    return {
+        bottomPanelH,
+        safeBottom,
+        panelTopY,
+        combinedBar: { x: combinedX, y: combinedY, w: combinedW, h: combinedH, splitX },
+        buyBtn: { x: combinedX, y: btnY, w: btnW, h: btnH },
+        barnBtn: { x: combinedX + btnW + gap, y: btnY, w: btnW, h: btnH },
+        // 密度条（生态进度条）
+        density: { x: densityBarX, y: densityBarY, w: densityBarW, h: densityBarH },
+        // 环境胶囊
+        envCapsule: { x: envCapsuleX, y: envCapsuleY, w: envCapsuleW, h: envCapsuleH },
+        // 太阳滑条
+        sun: {
+            trackX: sunTrackX,
+            trackY: sunTrackY,
+            trackW: sunTrackW,
+            trackH: sunTrackH,
+            sunIconSize: sunIconSize,
+            sunIconOffset: sunIconOffset
+        }
+    };
+}
+
+// 🎯 金币 UI 锚点（用于金币飞行动画）
+function getCoinUIAnchor() {
+    return getTopHudLayout().coinAnchor;
+}
+
+/**
+ * 获取弹窗布局
+ * @param {string} type - 弹窗类型: rank/guide/warehouse/bag/dog/shop/paused/story/levelUp
+ * @returns {Object} 包含 w/h/px/py/closeRect
+ */
+function getPopupLayout(type) {
+    let w, h;
+    
+    switch(type) {
+        case 'rank':
+            w = screenWidth * 0.9;
+            h = screenHeight * 0.68;
+            break;
+        case 'guide':
+            w = screenWidth * 0.85;
+            h = 400;
+            break;
+        case 'warehouse':
+            w = 320;
+            h = 520;
+            break;
+        case 'bag':
+            w = 320;
+            h = 460;
+            break;
+        case 'dog':
+            w = 300;
+            h = 380;
+            break;
+        case 'shop':
+            w = screenWidth * 0.9;
+            h = screenHeight * 0.7;
+            break;
+        case 'paused':
+            w = screenWidth * 0.85;
+            // 🟢 根据内容自适应高度：计算所有按钮的总高度
+            // toggleY = 80, 按钮间距65, 研究按钮在toggleY + 370
+            // 需要：标题60 + 顶部间距20 + 按钮区域(80 + 65*5 + 42 + 20) + 底部间距20 = 557
+            h = 560; // 从460增加到560，确保所有按钮（包括研究按钮）都能显示
+            break;
+        case 'story':
+            w = screenWidth * 0.88;
+            h = 520;
+            break;
+        case 'levelUp':
+            w = 320;
+            h = 380;
+            break;
+        case 'livestock':
+            w = 320;
+            h = 400;
+            break;
+        case 'barn':
+            w = 340;
+            h = 520;
+            break;
+        case 'duckTypeSelect':
+            w = 300;
+            h = 400;
+            break;
+        case 'leaderboard':
+            w = screenWidth * 0.9;
+            h = screenHeight * 0.7;
+            break;
+        case 'dex':
+            w = screenWidth * 0.85;
+            h = screenHeight * 0.7;
+            break;
+        case 'quests':
+            w = screenWidth * 0.85;
+            h = screenHeight * 0.7;
+            break;
+        default:
+            w = 320;
+            h = 400;
+    }
+    
+    let px = (screenWidth - w) / 2;
+    let py = (screenHeight - h) / 2;
+    
+    // 关闭按钮：扩大热区 +12px
+    let closeSize = 50;
+    let closeX = px + w - closeSize;
+    let closeY = py;
+    let closeRect = {
+        x: closeX - 12,
+        y: closeY - 12,
+        w: closeSize + 24,
+        h: closeSize + 24
+    };
+    
+    return {
+        w,
+        h,
+        px,
+        py,
+        closeRect
+    };
+}
+
+/**
+ * 获取背包网格布局
+ * @returns {Object} 包含格子size、gap、startX/startY、翻页按钮rect、Use/Sell按钮rect
+ */
+function getBagGridLayout() {
+    const popup = getPopupLayout('bag');
+    const cols = 3;
+    const rows = 3;
+    const gap = 15;
+    const slotSize = (popup.w - 40 - (cols - 1) * gap) / cols;
+    const startX = popup.px + 20;
+    const startY = popup.py + 80;
+    const gridHeight = 3 * (slotSize + gap);
+    const pageY = startY + gridHeight - 10;
+    const arrowSize = 40;
+    
+    return {
+        cols,
+        rows,
+        gap,
+        slotSize,
+        startX,
+        startY,
+        gridHeight,
+        pageY,
+        arrowSize,
+        leftArrow: {
+            x: popup.px + 10,
+            y: pageY,
+            w: arrowSize,
+            h: arrowSize
+        },
+        rightArrow: {
+            x: popup.px + popup.w - 50,
+            y: pageY,
+            w: arrowSize,
+            h: arrowSize
+        },
+        useButton: {
+            w: 80,
+            h: 36,
+            // 位置在render时动态计算（根据selectedItem）
+        },
+        sellButton: {
+            w: 80,
+            h: 36,
+            // 位置在render时动态计算（根据selectedItem）
+        },
+        bottomY: startY + gridHeight + 20
+    };
+}
+
+/**
+ * 获取商店布局
+ * @returns {Object} 包含商品网格、翻页按钮等布局信息
+ */
+function getShopLayout() {
+    const popup = getPopupLayout('shop');
+    const PAGE_SIZE = 4;
+    const itemW = (popup.w - 60) / 2;
+    const itemH = 140;
+    const startY = popup.py + 120;
+    const arrowSize = 50;
+    const arrowY = popup.py + popup.h - 110;
+    
+    return {
+        popup,
+        PAGE_SIZE,
+        itemW,
+        itemH,
+        startY,
+        arrowSize,
+        arrowY,
+        leftArrow: {
+            x: popup.px + 30,
+            y: arrowY,
+            w: arrowSize,
+            h: arrowSize
+        },
+        rightArrow: {
+            x: popup.px + popup.w - 80,
+            y: arrowY,
+            w: arrowSize,
+            h: arrowSize
+        },
+        buyButton: {
+            x: screenWidth / 2 - 65,
+            y: popup.py + popup.h - 70,
+            w: 130,
+            h: 42
+        }
+    };
+}
+
+/**
+ * 获取排行榜布局
+ * @returns {Object} 包含Tab、内容区域、同步按钮等布局信息
+ */
+function getRankLayout() {
+    const popup = getPopupLayout('rank');
+    const tabY = popup.py + 60;
+    const tabW = (popup.w - 50) / 2;
+    const tabH = 36;
+    const tab1X = popup.px + 20;
+    const tab2X = popup.px + 25 + tabW;
+    const contentY = tabY + tabH + 12;
+    const contentH = popup.h - 165;
+    const btnY = popup.py + popup.h - 55;
+    
+    return {
+        popup,
+        tabY,
+        tabW,
+        tabH,
+        tab1X,
+        tab2X,
+        contentY,
+        contentH,
+        syncButton: {
+            x: (screenWidth - 140) / 2,
+            y: btnY,
+            w: 140,
+            h: 40
+        },
+        closeButton: {
+            x: popup.px + popup.w - 40,
+            y: popup.py + 15,
+            w: 30,
+            h: 30
+        }
+    };
+}
+
+/**
+ * 获取暂停菜单布局
+ * @returns {Object} 包含所有按钮的布局信息
+ */
+function getPausedLayout() {
+    const popup = getPopupLayout('paused');
+    const btnW = popup.w - 60;
+    const btnH = 50;
+    const bx = popup.px + 30;
+    const btnHalfW = (btnW - 15) / 2;
+    const toggleY = popup.py + 80;
+    
+    return {
+        popup,
+        btnW,
+        btnH,
+        bx,
+        btnHalfW,
+        toggleY,
+        musicButton: {
+            x: bx,
+            y: toggleY,
+            w: btnHalfW,
+            h: 42
+        },
+        audioButton: {
+            x: bx + btnHalfW + 15,
+            y: toggleY,
+            w: btnHalfW,
+            h: 42
+        },
+        resumeButton: {
+            x: bx,
+            y: toggleY + 65,
+            w: btnW,
+            h: btnH
+        },
+        saveExitButton: {
+            x: bx,
+            y: toggleY + 130,
+            w: btnW,
+            h: btnH
+        },
+        resetButton: {
+            x: bx,
+            y: toggleY + 195,
+            w: btnW,
+            h: btnH
+        },
+        // 🟢 [批次15/17] 模式切换和关卡分享码按钮
+        modeSwitchButton: {
+            x: bx,
+            y: toggleY + 260,
+            w: btnHalfW,
+            h: 42
+        },
+        shareCodeButton: {
+            x: bx + btnHalfW + 15,
+            y: toggleY + 260,
+            w: btnHalfW,
+            h: 42
+        },
+        pasteCodeButton: {
+            x: bx,
+            y: toggleY + 315,
+            w: btnW,
+            h: 42
+        },
+        hardResetButton: {
+            x: bx,
+            y: toggleY + 360,
+            w: btnW,
+            h: btnH
+        },
+        closeButton: {
+            x: popup.px + popup.w - 45,
+            y: popup.py + 12,
+            w: 30,
+            h: 30
+        }
+    };
+}
+
+/**
+ * 获取狗狗弹窗布局
+ * @returns {Object} 包含抚摸/解雇按钮的布局信息
+ */
+function getDogPopupLayout() {
+    const popup = getPopupLayout('dog');
+    const btnW1 = 100;
+    const btnH1 = 36;
+    
+    return {
+        popup,
+        petButton: {
+            x: popup.px + 30,
+            y: popup.py + popup.h - 70,
+            w: btnW1,
+            h: btnH1
+        },
+        dismissButton: {
+            x: popup.px + popup.w - 30 - btnW1,
+            y: popup.py + popup.h - 70,
+            w: btnW1,
+            h: btnH1
+        }
+    };
+}
+
+/**
+ * 获取仓库弹窗布局
+ * @returns {Object} 包含出售按钮的布局信息
+ */
+function getWarehouseLayout() {
+    const popup = getPopupLayout('warehouse');
+    
+    return {
+        popup,
+        sellButton: {
+            x: (screenWidth - 150) / 2,
+            y: popup.py + popup.h - 75,
+            w: 150,
+            h: 48
+        }
+    };
+}
+
+/**
+ * 获取开始页面布局
+ * @returns {Object} 包含开始按钮、图标按钮等布局信息
+ */
+function getStartLayout() {
+    let logoW = 320;
+    let logoH = 160;
+    let logoX = (screenWidth - logoW) / 2;
+    let logoY = topOffset + 20;
+    let pW = screenWidth * 0.85;
+    let pH = pW * 1.3;
+    let pX = (screenWidth - pW) / 2;
+    let pY = logoY + logoH + 20;
+    let avatarSize = 80;
+    let avatarX = screenWidth / 2 - avatarSize / 2;
+    let avatarY = pY + 30;
+    let btnW = 180;
+    let btnH = 54;
+    let btnX = (screenWidth - btnW) / 2;
+    let btnY = pY + pH * 0.40;
+    let iconSize = 50;
+    let gap = 16;
+    let totalW = iconSize * 4 + gap * 3;
+    let startX = (screenWidth - totalW) / 2;
+    let iconY = btnY + btnH + 35;
+    
+    // 🟢 [批次15] 模式选择按钮布局
+    let modeBtnW = 160;
+    let modeBtnH = 44;
+    let modeBtnGap = 12;
+    let modeStartY = btnY + btnH + 30;
+    let campaignBtnY = modeStartY;
+    let endlessBtnY = campaignBtnY + modeBtnH + modeBtnGap;
+    let dailyBtnY = endlessBtnY + modeBtnH + modeBtnGap;
+    
+    return {
+        logo: { x: logoX, y: logoY, w: logoW, h: logoH },
+        panel: { x: pX, y: pY, w: pW, h: pH },
+        avatar: { x: avatarX, y: avatarY, size: avatarSize },
+        startButton: { x: btnX, y: btnY, w: btnW, h: btnH },
+        // 🟢 [批次15] 模式选择按钮
+        modeButtons: {
+            campaign: { x: (screenWidth - modeBtnW) / 2, y: campaignBtnY, w: modeBtnW, h: modeBtnH },
+            endless: { x: (screenWidth - modeBtnW) / 2, y: endlessBtnY, w: modeBtnW, h: modeBtnH },
+            daily: { x: (screenWidth - modeBtnW) / 2, y: dailyBtnY, w: modeBtnW, h: modeBtnH }
+        },
+        icons: {
+            rank: { x: startX, y: iconY, w: iconSize, h: iconSize },
+            gameClub: { x: startX + iconSize + gap, y: iconY, w: iconSize, h: iconSize },
+            guide: { x: startX + (iconSize + gap) * 2, y: iconY, w: iconSize, h: iconSize },
+            mail: { x: startX + (iconSize + gap) * 3, y: iconY, w: iconSize, h: iconSize }
+        }
+    };
+}
+
+/**
+ * 获取升级弹窗布局
+ * @returns {Object} 包含继续按钮的布局信息
+ */
+function getLevelUpLayout() {
+    const popup = getPopupLayout('levelUp');
+    
+    return {
+        popup,
+        continueButton: {
+            x: (screenWidth - 150) / 2,
+            y: popup.py + popup.h - 70,
+            w: 150,
+            h: 48
+        }
+    };
+}
+
+/**
+ * 获取剧情弹窗布局
+ * @returns {Object} 包含确定按钮的布局信息
+ */
+function getStoryLayout() {
+    const popup = getPopupLayout('story');
+    
+    return {
+        popup,
+        confirmButton: {
+            x: (screenWidth - 160) / 2,
+            y: popup.py + popup.h - 75,
+            w: 160,
+            h: 50
+        },
+        closeButton: {
+            x: popup.px + popup.w - 45,
+            y: popup.py + 12,
+            w: 30,
+            h: 30
+        }
+    };
+}
+
+/**
+ * 获取指南弹窗布局
+ * @returns {Object} 包含我知道了按钮的布局信息
+ */
+function getGuideLayout() {
+    const popup = getPopupLayout('guide');
+    
+    return {
+        popup,
+        okButton: {
+            x: (screenWidth - 160) / 2,
+            y: popup.py + popup.h - 60,
+            w: 160,
+            h: 44
+        }
+    };
+}
+
+/**
+ * 获取游戏结束布局
+ * @returns {Object} 包含重新开始按钮的布局信息
+ */
+function getGameOverLayout() {
+    let cx = screenWidth / 2;
+    let cy = screenHeight / 2;
+    let failW = 300;
+    let failH = 300;
+    let btnW = 180;
+    let btnH = 56;
+    
+    return {
+        fail: {
+            x: cx - failW / 2,
+            y: cy - 220,
+            w: failW,
+            h: failH
+        },
+        restartButton: {
+            x: cx - btnW / 2,
+            y: cy + 130,
+            w: btnW,
+            h: btnH
+        }
+    };
+}
+
+/**
+ * 🟢 [批次7] 获取鸭棚弹窗布局
+ * @returns {Object} 包含弹窗、列表项、按钮等布局信息
+ */
+function getBarnPopupLayout() {
+    const popup = getPopupLayout('barn');
+    const itemH = 60;
+    const itemGap = 8;
+    const startY = popup.py + 80;
+    const itemW = popup.w - 40;
+    const btnW = 60;
+    const btnH = 32;
+    const btnGap = 8;
+    
+    return {
+        popup,
+        itemH,
+        itemGap,
+        startY,
+        itemW,
+        btnW,
+        btnH,
+        btnGap,
+        // 分页按钮
+        pageSize: 6, // 每页显示6条
+        prevButton: {
+            x: popup.px + 20,
+            y: popup.py + popup.h - 50,
+            w: 80,
+            h: 36
+        },
+        nextButton: {
+            x: popup.px + popup.w - 100,
+            y: popup.py + popup.h - 50,
+            w: 80,
+            h: 36
+        }
+    };
+}
+
+/**
+ * 🟢 [批次10] 获取鸭子类型选择弹窗布局
+ * @returns {Object} 包含弹窗、类型按钮等布局信息
+ */
+function getDuckTypeSelectLayout() {
+    const popup = getPopupLayout('duckTypeSelect');
+    const btnH = 50;
+    const btnGap = 12;
+    const startY = popup.py + 80;
+
+    // 🟢 [批次3] 分页：避免鸭子类型过多把弹窗撑爆
+    const footerH = 56;
+    const contentH = popup.h - 80 - footerH;
+    const perPage = Math.max(3, Math.floor(contentH / (btnH + btnGap)));
+    const pagerY = popup.py + popup.h - 44;
+    const pagerBtnW = 110;
+    const pagerBtnH = 34;
+    const prevButton = { x: popup.px + 20, y: pagerY, w: pagerBtnW, h: pagerBtnH };
+    const nextButton = { x: popup.px + popup.w - 20 - pagerBtnW, y: pagerY, w: pagerBtnW, h: pagerBtnH };
+
+    return {
+        popup,
+        btnH,
+        btnGap,
+        startY,
+        btnW: popup.w - 40,
+        perPage,
+        prevButton,
+        nextButton
+    };
+}
+
+module.exports = {
+    getTopHudLayout,
+    getRightIconLayout,
+    getBottomControlsLayout,
+    getCoinUIAnchor,
+    getPopupLayout,
+    getBagGridLayout,
+    getShopLayout,
+    getRankLayout,
+    getPausedLayout,
+    getDogPopupLayout,
+    getWarehouseLayout,
+    getStartLayout,
+    getLevelUpLayout,
+    getStoryLayout,
+    getGuideLayout,
+    getGameOverLayout,
+    getBarnPopupLayout,
+    getDuckTypeSelectLayout
+};
+
