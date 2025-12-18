@@ -31,9 +31,10 @@ function canAfford(cost) {
  * 扣钱（只扣 wallet）
  * @param {number} cost - 花费
  * @param {string} reason - 原因（用于日志）
+ * @param {boolean} isLevelExpense - 是否计入本关支出（默认 true）
  * @returns {boolean} 是否成功
  */
-function spend(cost, reason = 'unknown') {
+function spend(cost, reason = 'unknown', isLevelExpense = true) {
     if (!Number.isFinite(cost) || cost < 0) {
         console.warn('[Economy] spend: 无效的cost', cost, reason);
         return false;
@@ -53,6 +54,19 @@ function spend(cost, reason = 'unknown') {
     }
     
     state.money -= cost;
+    
+    // 🟢 [净利润统计] 如果是本关支出，计入 runExpense
+    if (isLevelExpense && state.runExpense !== undefined) {
+        state.runExpense = (state.runExpense || 0) + cost;
+    }
+    
+    // ✅ [战术统计系统] 支出归因到当前战术
+    if (isLevelExpense && state.tacticStats && state.tacticStats.selected) {
+        const tid = state.tacticStats.selected;
+        if (state.tacticStats.used[tid]) {
+            state.tacticStats.used[tid].expense += cost;
+        }
+    }
     
     // 记录日志
     moneyLog.push({
@@ -83,9 +97,21 @@ function earn(amount, reason = 'unknown', sourcePos = null, isLevelIncome = fals
     
     state.money += amount;
     
-    // 🟢 [指令9.4] 如果是关卡收益，同步到 runMoney
-    if (isLevelIncome && state.runMoney !== undefined) {
-        state.runMoney = (state.runMoney || 0) + amount;
+    // 🟢 [净利润统计] 如果是关卡收益，计入 runIncome（并兼容旧字段 runMoney）
+    if (isLevelIncome) {
+        state.runIncome = (state.runIncome || 0) + amount;
+        // 兼容旧字段（如果别处还在用）
+        if (state.runMoney !== undefined) {
+            state.runMoney = state.runIncome;
+        }
+    }
+    
+    // ✅ [战术统计系统] 收入归因到当前战术
+    if (isLevelIncome && state.tacticStats && state.tacticStats.selected) {
+        const tid = state.tacticStats.selected;
+        if (state.tacticStats.used[tid]) {
+            state.tacticStats.used[tid].income += amount;
+        }
     }
     
     // 记录日志

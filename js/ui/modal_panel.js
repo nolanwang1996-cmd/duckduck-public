@@ -100,7 +100,7 @@ function drawModalPanel(rect, title, options = {}) {
     }
     
     // 计算内容区域（标题下方，按钮上方）
-    const titleHeight = 60;
+    const titleHeight = title ? 60 : 20; // 无标题时减少顶部空间
     const buttonHeight = buttons.length > 0 ? 80 : 0;
     const contentY = actualY + titleHeight;
     const contentH = rect.h - titleHeight - buttonHeight;

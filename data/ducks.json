@@ -5,498 +5,1439 @@
       "id": "normal",
       "name": "普通鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duckduck_Cleaner.png",
-      "unlock": { "type": "level", "value": 1 },
-      "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+      "sprite": "images/duck/duckduck_normal.png",
+      "unlock": {
+        "type": "level",
+        "value": 1
       },
-      "skills": ["均衡", "适应性强"]
+      "multipliers": {
+        "eatSpeedMultiplier": 1.5,
+        "incomeMultiplier": 1.2,
+        "hungerCostMultiplier": 1.0,
+        "growthMultiplier": 3.0
+      },
+      "skills": [
+        "均衡",
+        "适应性强"
+      ],
+      "personality": {
+        "type": "balanced",
+        "description": "性格均衡，适应性强"
+      },
+      "socialBehavior": {
+        "type": "cooperative",
+        "groupBonus": 0.05,
+        "conflictThreshold": 8
+      },
+      "seasonalEffect": {
+        "spring": { "incomeMultiplier": 1.1, "eggRateMultiplier": 1.2 },
+        "summer": { "eatSpeedMultiplier": 1.15, "hungerCostMultiplier": 1.1 },
+        "autumn": { "hungerCostMultiplier": 1.2, "growthMultiplier": 1.1 },
+        "winter": { "incomeMultiplier": 0.9, "eatSpeedMultiplier": 0.85 }
+      },
+      "genetics": {
+        "baseStats": { "strength": 5, "endurance": 5, "intelligence": 5 },
+        "inheritable": true
+      },
+      "environmentResist": {
+        "cold": 0.0,
+        "heat": 0.0,
+        "drought": 0.0,
+        "wind": 0.0
+      },
+      "price": 5.00
     },
     "cleaner": {
       "id": "cleaner",
       "name": "清洁鸭",
       "icon": "images/icon_duck_m.png",
       "sprite": "images/duck/duckduck_Cleaner.png",
-      "unlock": { "type": "level", "value": 2 },
-      "multipliers": {
-        "eatSpeedMultiplier": 1.45,
-        "incomeMultiplier": 0.85,
-        "hungerCostMultiplier": 1.1,
-        "growthMultiplier": 0.95
+      "unlock": {
+        "type": "level",
+        "value": 2
       },
-      "skills": ["快速清理", "高效吃浮萍"]
+      "multipliers": {
+        "eatSpeedMultiplier": 3.0,
+        "incomeMultiplier": 0.9,
+        "hungerCostMultiplier": 1.0,
+        "growthMultiplier": 1.5
+      },
+      "skills": [
+        "快速清理",
+        "高效吃浮萍"
+      ],
+      "personality": {
+        "type": "active",
+        "description": "好动，吃浮萍速度快"
+      },
+      "socialBehavior": {
+        "type": "cooperative",
+        "groupBonus": 0.08,
+        "conflictThreshold": 10
+      },
+      "seasonalEffect": {
+        "spring": { "incomeMultiplier": 1.0, "eggRateMultiplier": 1.1 },
+        "summer": { "eatSpeedMultiplier": 1.2, "hungerCostMultiplier": 1.15 },
+        "autumn": { "hungerCostMultiplier": 1.1, "growthMultiplier": 1.0 },
+        "winter": { "incomeMultiplier": 0.85, "eatSpeedMultiplier": 0.8 }
+      },
+      "genetics": {
+        "baseStats": { "strength": 7, "endurance": 6, "intelligence": 4 },
+        "inheritable": true
+      },
+      "environmentResist": {
+        "cold": -0.1,
+        "heat": 0.0,
+        "drought": 0.0,
+        "wind": 0.0
+      },
+      "price": 7.00
     },
     "golden": {
       "id": "golden",
       "name": "黄金鸭",
       "icon": "images/icon_duck_m.png",
       "sprite": "images/duck/duckduck_Golden.png",
-      "unlock": { "type": "level", "value": 3 },
-      "multipliers": {
-        "eatSpeedMultiplier": 0.9,
-        "incomeMultiplier": 1.45,
-        "hungerCostMultiplier": 1.2,
-        "growthMultiplier": 0.85
+      "unlock": {
+        "type": "level",
+        "value": 3
       },
-      "skills": ["高收益", "金蛋更值钱"]
+      "multipliers": {
+        "eatSpeedMultiplier": 1.0,
+        "incomeMultiplier": 2.5,
+        "hungerCostMultiplier": 1.2,
+        "growthMultiplier": 1.5
+      },
+      "skills": [
+        "高收益",
+        "金蛋更值钱"
+      ],
+      "personality": {
+        "type": "greedy",
+        "description": "追求高收益，但维护成本高"
+      },
+      "socialBehavior": {
+        "type": "competitive",
+        "groupBonus": 0.0,
+        "conflictThreshold": 5
+      },
+      "seasonalEffect": {
+        "spring": { "incomeMultiplier": 1.3, "eggRateMultiplier": 1.4 },
+        "summer": { "eatSpeedMultiplier": 0.85, "hungerCostMultiplier": 1.3 },
+        "autumn": { "hungerCostMultiplier": 1.3, "growthMultiplier": 0.8 },
+        "winter": { "incomeMultiplier": 1.2, "eatSpeedMultiplier": 0.75 }
+      },
+      "genetics": {
+        "baseStats": { "strength": 4, "endurance": 5, "intelligence": 8 },
+        "inheritable": true
+      },
+      "environmentResist": {
+        "cold": -0.15,
+        "heat": -0.1,
+        "drought": -0.1,
+        "wind": -0.05
+      },
+      "price": 12.00
     },
     "diet": {
       "id": "diet",
       "name": "节食鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duckduck_Saver.png",
-      "unlock": { "type": "level", "value": 4 },
-      "multipliers": {
-        "eatSpeedMultiplier": 0.92,
-        "incomeMultiplier": 0.92,
-        "hungerCostMultiplier": 0.65,
-        "growthMultiplier": 1.0
+      "sprite": "images/duck/duckduck_diet.png",
+      "unlock": {
+        "type": "level",
+        "value": 4
       },
-      "skills": ["维护成本更低", "更耐久的运营型"]
+      "multipliers": {
+        "eatSpeedMultiplier": 0.8,
+        "incomeMultiplier": 1.0,
+        "hungerCostMultiplier": 0.1,
+        "growthMultiplier": 1.2
+      },
+      "skills": [
+        "维护成本更低",
+        "更耐久的运营型"
+      ],
+      "personality": {
+        "type": "lazy",
+        "description": "懒惰但省资源，不容易受天气影响"
+      },
+      "socialBehavior": {
+        "type": "neutral",
+        "groupBonus": 0.0,
+        "conflictThreshold": 12
+      },
+      "seasonalEffect": {
+        "spring": { "incomeMultiplier": 0.95, "eggRateMultiplier": 1.0 },
+        "summer": { "eatSpeedMultiplier": 0.9, "hungerCostMultiplier": 0.7 },
+        "autumn": { "hungerCostMultiplier": 0.6, "growthMultiplier": 1.05 },
+        "winter": { "incomeMultiplier": 0.95, "eatSpeedMultiplier": 0.88 }
+      },
+      "genetics": {
+        "baseStats": { "strength": 5, "endurance": 8, "intelligence": 5 },
+        "inheritable": true
+      },
+      "environmentResist": {
+        "cold": 0.1,
+        "heat": 0.15,
+        "drought": 0.2,
+        "wind": 0.1
+      },
+      "price": 6.50
     },
     "cold_resistant": {
       "id": "cold_resistant",
       "name": "耐寒鸭",
       "icon": "images/icon_duck_m.png",
       "sprite": "images/duck/duckduck_Cold.png",
-      "unlock": { "type": "level", "value": 5 },
+      "unlock": {
+        "type": "level",
+        "value": 5
+      },
       "multipliers": {
-        "eatSpeedMultiplier": 1.05,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1.3,
+        "incomeMultiplier": 1.3,
+        "hungerCostMultiplier": 0.8,
+        "growthMultiplier": 1.2
       },
       "coldResist": true,
-      "skills": ["耐寒", "寒冷环境更稳定"]
+      "skills": [
+        "耐寒",
+        "寒冷环境更稳定"
+      ],
+      "personality": {
+        "type": "resilient",
+        "description": "坚韧，适应恶劣环境"
+      },
+      "socialBehavior": {
+        "type": "cooperative",
+        "groupBonus": 0.1,
+        "conflictThreshold": 9
+      },
+      "seasonalEffect": {
+        "spring": { "incomeMultiplier": 1.05, "eggRateMultiplier": 1.1 },
+        "summer": { "eatSpeedMultiplier": 1.0, "hungerCostMultiplier": 1.05 },
+        "autumn": { "hungerCostMultiplier": 1.0, "growthMultiplier": 1.05 },
+        "winter": { "incomeMultiplier": 1.1, "eatSpeedMultiplier": 1.15 }
+      },
+      "genetics": {
+        "baseStats": { "strength": 6, "endurance": 7, "intelligence": 5 },
+        "inheritable": true
+      },
+      "environmentResist": {
+        "cold": 0.5,
+        "heat": -0.1,
+        "drought": 0.1,
+        "wind": 0.2
+      },
+      "price": 10.00
     },
     "night": {
       "id": "night",
       "name": "夜行鸭",
       "icon": "images/icon_duck_m.png",
       "sprite": "images/duck/duckduck_Night.png",
-      "unlock": { "type": "level", "value": 6 },
-      "multipliers": {
-        "eatSpeedMultiplier": 1.12,
-        "incomeMultiplier": 1.02,
-        "hungerCostMultiplier": 1.08,
-        "growthMultiplier": 0.98
+      "unlock": {
+        "type": "level",
+        "value": 6
       },
-      "skills": ["夜间更活跃", "夜晚吃速更稳"]
+      "multipliers": {
+        "eatSpeedMultiplier": 2.5,
+        "incomeMultiplier": 1.3,
+        "hungerCostMultiplier": 1.0,
+        "growthMultiplier": 2.0
+      },
+      "skills": [
+        "夜间更活跃",
+        "夜晚吃速更稳"
+      ],
+      "price": 8.50
     },
     "saver": {
       "id": "saver",
       "name": "储蓄鸭",
       "icon": "images/icon_duck_m.png",
       "sprite": "images/duck/duckduck_Saver.png",
-      "unlock": { "type": "level", "value": 4 },
+      "unlock": {
+        "type": "level",
+        "value": 4
+      },
       "multipliers": {
         "eatSpeedMultiplier": 0.95,
         "incomeMultiplier": 1.1,
         "hungerCostMultiplier": 0.85,
         "growthMultiplier": 0.9
       },
-      "skills": ["更省维护", "收益更稳"]
+      "skills": [
+        "更省维护",
+        "收益更稳"
+      ],
+      "price": 7.50
     },
     "filter": {
       "id": "filter",
       "name": "过滤鸭",
       "icon": "images/icon_duck_m.png",
       "sprite": "images/duck/duckduck_Filter.png",
-      "unlock": { "type": "level", "value": 7 },
-      "multipliers": {
-        "eatSpeedMultiplier": 1.08,
-        "incomeMultiplier": 0.95,
-        "hungerCostMultiplier": 1.05,
-        "growthMultiplier": 0.95
+      "unlock": {
+        "type": "level",
+        "value": 7
       },
-      "skills": ["更擅长净化", "应对污染更从容"]
+      "multipliers": {
+        "eatSpeedMultiplier": 3.0,
+        "incomeMultiplier": 1.0,
+        "hungerCostMultiplier": 0.9,
+        "growthMultiplier": 1.8
+      },
+      "skills": [
+        "更擅长净化",
+        "应对污染更从容"
+      ],
+      "price": 9.00
     },
     "breeder": {
       "id": "breeder",
       "name": "繁殖鸭",
       "icon": "images/icon_duck_m.png",
       "sprite": "images/duck/duckduck_Breeder.png",
-      "unlock": { "type": "level", "value": 8 },
-      "multipliers": {
-        "eatSpeedMultiplier": 0.95,
-        "incomeMultiplier": 0.9,
-        "hungerCostMultiplier": 1.12,
-        "growthMultiplier": 1.25
+      "unlock": {
+        "type": "level",
+        "value": 8
       },
-      "skills": ["成长更快", "更容易繁衍"]
+      "multipliers": {
+        "eatSpeedMultiplier": 1.5,
+        "incomeMultiplier": 0.5,
+        "hungerCostMultiplier": 1.2,
+        "growthMultiplier": 5.0
+      },
+      "skills": [
+        "成长更快",
+        "更容易繁衍"
+      ],
+      "price": 11.00
     },
     "gambler": {
       "id": "gambler",
       "name": "赌徒鸭",
       "icon": "images/icon_duck_m.png",
       "sprite": "images/duck/duckduck_Gambler.png",
-      "unlock": { "type": "level", "value": 10 },
+      "unlock": {
+        "type": "level",
+        "value": 10
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.22,
-        "hungerCostMultiplier": 1.12,
-        "growthMultiplier": 0.9
+        "incomeMultiplier": 1.5,
+        "hungerCostMultiplier": 1.5,
+        "growthMultiplier": 0.8
       },
-      "skills": ["高风险高收益", "收益更偏极端"]
+      "skills": [
+        "高风险高收益",
+        "收益更偏极端"
+      ],
+      "price": 15.00
     },
     "elder": {
       "id": "elder",
       "name": "长老鸭",
       "icon": "images/icon_duck_m.png",
       "sprite": "images/duck/duckduck_Elder.png",
-      "unlock": { "type": "level", "value": 9 },
-      "multipliers": {
-        "eatSpeedMultiplier": 0.78,
-        "incomeMultiplier": 1.1,
-        "hungerCostMultiplier": 0.92,
-        "growthMultiplier": 0.72
+      "unlock": {
+        "type": "level",
+        "value": 9
       },
-      "skills": ["经验加成", "更擅长长期运营"]
+      "multipliers": {
+        "eatSpeedMultiplier": 0.5,
+        "incomeMultiplier": 3.0,
+        "hungerCostMultiplier": 0.8,
+        "growthMultiplier": 0.5
+      },
+      "skills": [
+        "经验加成",
+        "更擅长长期运营"
+      ],
+      "price": 13.00
     },
-
     "duck_iron": {
       "id": "duck_iron",
       "name": "铁桶鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_iron.png",
-      "unlock": { "type": "barn", "value": 2 },
+      "sprite": "images/duck/duckduck_iron.png",
+      "unlock": {
+        "type": "barn",
+        "value": 2
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["更耐造"]
+      "skills": [
+        "更耐造"
+      ],
+      "price": 6.50
     },
     "duck_lantern": {
       "id": "duck_lantern",
       "name": "灯笼鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_lantern.png",
-      "unlock": { "type": "barn", "value": 2 },
+      "sprite": "images/duck/duckduck_lantern.png",
+      "unlock": {
+        "type": "barn",
+        "value": 2
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["夜间照明"]
+      "skills": [
+        "夜间照明"
+      ],
+      "price": 7.00
     },
     "duck_scarf": {
       "id": "duck_scarf",
       "name": "围巾鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_scarf.png",
-      "unlock": { "type": "barn", "value": 2 },
+      "sprite": "images/duck/duckduck_scarf.png",
+      "unlock": {
+        "type": "barn",
+        "value": 2
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["更抗寒"]
+      "skills": [
+        "更抗寒"
+      ],
+      "price": 6.50
     },
     "duck_box": {
       "id": "duck_box",
       "name": "木箱鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_box.png",
-      "unlock": { "type": "barn", "value": 2 },
+      "sprite": "images/duck/duckduck_box.png",
+      "unlock": {
+        "type": "barn",
+        "value": 2
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["自带收纳"]
+      "skills": [
+        "自带收纳"
+      ],
+      "price": 6.00
     },
-
     "duck_diver": {
       "id": "duck_diver",
       "name": "潜水鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_fisher.png",
-      "unlock": { "type": "barn", "value": 2 },
+      "sprite": "images/duck/duckduck_diver.png",
+      "unlock": {
+        "type": "barn",
+        "value": 2
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["擅长潜行"]
+      "skills": [
+        "擅长潜行"
+      ]
     },
     "duck_baron": {
       "id": "duck_baron",
       "name": "贵族鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_pirate.png",
-      "unlock": { "type": "barn", "value": 2 },
+      "sprite": "images/duck/duckduck_baron.png",
+      "unlock": {
+        "type": "barn",
+        "value": 2
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["自带排面"]
+      "skills": [
+        "自带排面"
+      ]
     },
     "duck_medic": {
       "id": "duck_medic",
       "name": "医护鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_scholar.png",
-      "unlock": { "type": "barn", "value": 2 },
+      "sprite": "images/duck/duckduck_medic.png",
+      "unlock": {
+        "type": "barn",
+        "value": 2
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["更会照顾同伴"]
+      "skills": [
+        "更会照顾同伴"
+      ]
     },
     "duck_postman": {
       "id": "duck_postman",
       "name": "邮差鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_nomad.png",
-      "unlock": { "type": "barn", "value": 2 },
+      "sprite": "images/duck/duckduck_postman.png",
+      "unlock": {
+        "type": "barn",
+        "value": 2
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["行动更勤快"]
+      "skills": [
+        "行动更勤快"
+      ]
     },
-
     "duck_alchemist": {
       "id": "duck_alchemist",
       "name": "炼金鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_alchemist.png",
-      "unlock": { "type": "barn", "value": 3 },
+      "sprite": "images/duck/duckduck_alchemist.png",
+      "unlock": {
+        "type": "barn",
+        "value": 3
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["擅长转化"]
+      "skills": [
+        "擅长转化"
+      ]
     },
     "duck_guard": {
       "id": "duck_guard",
       "name": "守卫鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_guard.png",
-      "unlock": { "type": "barn", "value": 3 },
+      "sprite": "images/duck/duckduck_guard.png",
+      "unlock": {
+        "type": "barn",
+        "value": 3
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["更警觉"]
+      "skills": [
+        "更警觉"
+      ]
     },
     "duck_cook": {
       "id": "duck_cook",
       "name": "厨师鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_cook.png",
-      "unlock": { "type": "barn", "value": 3 },
+      "sprite": "images/duck/duckduck_cook.png",
+      "unlock": {
+        "type": "barn",
+        "value": 3
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["更会做饭"]
+      "skills": [
+        "更会做饭"
+      ]
     },
     "duck_scholar": {
       "id": "duck_scholar",
       "name": "学者鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_scholar.png",
-      "unlock": { "type": "barn", "value": 3 },
+      "sprite": "images/duck/duckduck_scholar.png",
+      "unlock": {
+        "type": "barn",
+        "value": 3
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["更懂生态"]
+      "skills": [
+        "更懂生态"
+      ]
     },
-
     "duck_astronaut": {
       "id": "duck_astronaut",
       "name": "宇航鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_astronaut.png",
-      "unlock": { "type": "barn", "value": 3 },
+      "sprite": "images/duck/duckduck_astronaut.png",
+      "unlock": {
+        "type": "barn",
+        "value": 3
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["更有探索欲"]
+      "skills": [
+        "更有探索欲"
+      ]
     },
     "duck_blacksmith": {
       "id": "duck_blacksmith",
       "name": "铁匠鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_blacksmith.png",
-      "unlock": { "type": "barn", "value": 3 },
+      "sprite": "images/duck/duckduck_blacksmith.png",
+      "unlock": {
+        "type": "barn",
+        "value": 3
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["擅长修理"]
+      "skills": [
+        "擅长修理"
+      ]
     },
     "duck_musician": {
       "id": "duck_musician",
       "name": "乐师鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_musician.png",
-      "unlock": { "type": "barn", "value": 3 },
+      "sprite": "images/duck/duckduck_musician.png",
+      "unlock": {
+        "type": "barn",
+        "value": 3
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["情绪更稳定"]
+      "skills": [
+        "情绪更稳定"
+      ]
     },
     "duck_librarian": {
       "id": "duck_librarian",
       "name": "图书管理员鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_librarian.png",
-      "unlock": { "type": "barn", "value": 3 },
+      "sprite": "images/duck/duckduck_librarian.png",
+      "unlock": {
+        "type": "barn",
+        "value": 3
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["更有条理"]
+      "skills": [
+        "更有条理"
+      ]
     },
-
     "duck_pirate": {
       "id": "duck_pirate",
       "name": "海盗鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_pirate.png",
-      "unlock": { "type": "barn", "value": 4 },
+      "sprite": "images/duck/duckduck_pirate.png",
+      "unlock": {
+        "type": "barn",
+        "value": 4
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["更爱冒险"]
+      "skills": [
+        "更爱冒险"
+      ]
     },
     "duck_mechanic": {
       "id": "duck_mechanic",
       "name": "机械鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_mechanic.png",
-      "unlock": { "type": "barn", "value": 4 },
+      "sprite": "images/duck/duckduck_mechanic.png",
+      "unlock": {
+        "type": "barn",
+        "value": 4
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["更耐用"]
+      "skills": [
+        "更耐用"
+      ]
     },
     "duck_fisher": {
       "id": "duck_fisher",
       "name": "渔夫鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_fisher.png",
-      "unlock": { "type": "barn", "value": 4 },
+      "sprite": "images/duck/duckduck_fisher.png",
+      "unlock": {
+        "type": "barn",
+        "value": 4
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["更懂水域"]
+      "skills": [
+        "更懂水域"
+      ]
     },
     "duck_magician": {
       "id": "duck_magician",
       "name": "魔术鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_magician.png",
-      "unlock": { "type": "barn", "value": 4 },
+      "sprite": "images/duck/duckduck_magician.png",
+      "unlock": {
+        "type": "barn",
+        "value": 4
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["小把戏很多"]
+      "skills": [
+        "小把戏很多"
+      ]
     },
-
     "duck_nomad": {
       "id": "duck_nomad",
       "name": "流浪鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_nomad.png",
-      "unlock": { "type": "barn", "value": 4 },
+      "sprite": "images/duck/duckduck_nomad.png",
+      "unlock": {
+        "type": "barn",
+        "value": 4
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["适应不同环境"]
+      "skills": [
+        "适应不同环境"
+      ]
     },
     "duck_clockwork": {
       "id": "duck_clockwork",
       "name": "发条鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_clockwork.png",
-      "unlock": { "type": "barn", "value": 4 },
+      "sprite": "images/duck/duckduck_clockwork.png",
+      "unlock": {
+        "type": "barn",
+        "value": 4
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["节奏更稳定"]
+      "skills": [
+        "节奏更稳定"
+      ]
     },
     "duck_priest": {
       "id": "duck_priest",
       "name": "祭司鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_priest.png",
-      "unlock": { "type": "barn", "value": 4 },
+      "sprite": "images/duck/duckduck_priest.png",
+      "unlock": {
+        "type": "barn",
+        "value": 4
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["更有仪式感"]
+      "skills": [
+        "更有仪式感"
+      ]
     },
     "duck_gardener": {
       "id": "duck_gardener",
       "name": "园丁鸭",
       "icon": "images/icon_duck_m.png",
-      "sprite": "images/duck/duck_gardener.png",
-      "unlock": { "type": "barn", "value": 4 },
+      "sprite": "images/duck/duckduck_gardener.png",
+      "unlock": {
+        "type": "barn",
+        "value": 4
+      },
       "multipliers": {
         "eatSpeedMultiplier": 1.0,
         "incomeMultiplier": 1.0,
         "hungerCostMultiplier": 1.0,
         "growthMultiplier": 1.0
       },
-      "skills": ["更懂培育"]
+      "skills": [
+        "更懂培育"
+      ]
+    },
+    "splitter": {
+      "id": "splitter",
+      "name": "分流鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_splitter.png",
+      "unlock": {
+        "type": "level",
+        "value": 12
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 2.5,
+        "incomeMultiplier": 1.2,
+        "hungerCostMultiplier": 0.9,
+        "growthMultiplier": 1.5
+      },
+      "skills": [
+        "分散阵容",
+        "缓解同类惩罚"
+      ]
+    },
+    "dispatcher": {
+      "id": "dispatcher",
+      "name": "调度鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_dispatcher.png",
+      "unlock": {
+        "type": "level",
+        "value": 14
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 1.5,
+        "incomeMultiplier": 1.1,
+        "hungerCostMultiplier": 0.8,
+        "growthMultiplier": 2.0
+      },
+      "skills": [
+        "降低管理压力"
+      ]
+    },
+    "nightguard": {
+      "id": "nightguard",
+      "name": "夜盾鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_nightguard.png",
+      "unlock": {
+        "type": "level",
+        "value": 16
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 3.0,
+        "incomeMultiplier": 1.5,
+        "hungerCostMultiplier": 1.0,
+        "growthMultiplier": 1.2
+      },
+      "skills": [
+        "夜晚稳定"
+      ]
+    },
+    "frostshell": {
+      "id": "frostshell",
+      "name": "冰甲鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_frostshell.png",
+      "unlock": {
+        "type": "level",
+        "value": 18
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 2.0,
+        "incomeMultiplier": 1.8,
+        "hungerCostMultiplier": 1.0,
+        "growthMultiplier": 1.5
+      },
+      "coldResist": true,
+      "skills": [
+        "极端耐寒"
+      ]
+    },
+    "buffer": {
+      "id": "buffer",
+      "name": "缓冲鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_buffer.png",
+      "unlock": {
+        "type": "level",
+        "value": 20
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 1.0,
+        "incomeMultiplier": 1.2,
+        "hungerCostMultiplier": 0.6,
+        "growthMultiplier": 1.0
+      },
+      "skills": [
+        "缓冲失败压力"
+      ]
+    },
+    "converter": {
+      "id": "converter",
+      "name": "转化鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_converter.png",
+      "unlock": {
+        "type": "level",
+        "value": 22
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 5.0,
+        "incomeMultiplier": 1.6,
+        "hungerCostMultiplier": 1.0,
+        "growthMultiplier": 2.0
+      },
+      "skills": [
+        "效率换稳定"
+      ]
+    },
+    "hybridist": {
+      "id": "hybridist",
+      "name": "混合鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_hybridist.png",
+      "unlock": {
+        "type": "level",
+        "value": 25
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 2.5,
+        "incomeMultiplier": 1.8,
+        "hungerCostMultiplier": 0.8,
+        "growthMultiplier": 2.0
+      },
+      "environmentResist": {
+        "cold": 1.0,
+        "heat": 1.0,
+        "drought": 1.0,
+        "wind": 1.0
+      },
+      "skills": [
+        "多环境适应"
+      ]
+    },
+    "stabilizer": {
+      "id": "stabilizer",
+      "name": "稳控鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_stabilizer.png",
+      "unlock": {
+        "type": "level",
+        "value": 28
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 1.5,
+        "incomeMultiplier": 1.5,
+        "hungerCostMultiplier": 0.2,
+        "growthMultiplier": 1.5
+      },
+      "skills": [
+        "低风险运营"
+      ]
+    },
+    "harmonizer": {
+      "id": "harmonizer",
+      "name": "协调鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_harmonizer.png",
+      "unlock": {
+        "type": "level",
+        "value": 31
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 2.0,
+        "incomeMultiplier": 2.5,
+        "hungerCostMultiplier": 1.0,
+        "growthMultiplier": 1.8
+      },
+      "socialBehavior": {
+        "type": "cooperative",
+        "groupBonus": 0.2,
+        "conflictThreshold": 20
+      },
+      "skills": [
+        "阵容协调"
+      ]
+    },
+    "valver": {
+      "id": "valver",
+      "name": "阀门鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_valver.png",
+      "unlock": {
+        "type": "level",
+        "value": 34
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 3.0,
+        "incomeMultiplier": 1.4,
+        "hungerCostMultiplier": 0.9,
+        "growthMultiplier": 1.6
+      },
+      "skills": [
+        "抑制波动"
+      ]
+    },
+    "shepherd": {
+      "id": "shepherd",
+      "name": "夜寒牧鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_shepherd.png",
+      "unlock": {
+        "type": "level",
+        "value": 36
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 1.8,
+        "incomeMultiplier": 3.0,
+        "hungerCostMultiplier": 1.0,
+        "growthMultiplier": 2.5
+      },
+      "skills": [
+        "环境整合"
+      ]
+    },
+    "suppressor": {
+      "id": "suppressor",
+      "name": "抑制鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_suppressor.png",
+      "unlock": {
+        "type": "level",
+        "value": 38
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 2.0,
+        "incomeMultiplier": 2.0,
+        "hungerCostMultiplier": 0.0,
+        "growthMultiplier": 1.0
+      },
+      "skills": [
+        "止损能力"
+      ]
+    },
+    "inheritor": {
+      "id": "inheritor",
+      "name": "继承鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_inheritor.png",
+      "unlock": {
+        "type": "level",
+        "value": 41
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 1.5,
+        "incomeMultiplier": 3.5,
+        "hungerCostMultiplier": 0.9,
+        "growthMultiplier": 4.0
+      },
+      "skills": [
+        "长期积累"
+      ]
+    },
+    "calibrator": {
+      "id": "calibrator",
+      "name": "校准鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_calibrator.png",
+      "unlock": {
+        "type": "level",
+        "value": 44
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 4.0,
+        "incomeMultiplier": 2.0,
+        "hungerCostMultiplier": 1.0,
+        "growthMultiplier": 2.0
+      },
+      "skills": [
+        "效率稳定"
+      ]
+    },
+    "overloader": {
+      "id": "overloader",
+      "name": "过载鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_overloader.png",
+      "unlock": {
+        "type": "level",
+        "value": 47
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 6.0,
+        "incomeMultiplier": 5.0,
+        "hungerCostMultiplier": 4.0,
+        "growthMultiplier": 1.0
+      },
+      "skills": [
+        "极限收益"
+      ]
+    },
+    "foundation": {
+      "id": "foundation",
+      "name": "底座鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_foundation.png",
+      "unlock": {
+        "type": "level",
+        "value": 50
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 1.0,
+        "incomeMultiplier": 2.5,
+        "hungerCostMultiplier": 0.0,
+        "growthMultiplier": 1.5
+      },
+      "skills": [
+        "阵容基石"
+      ]
+    },
+    "breaker": {
+      "id": "breaker",
+      "name": "熔断鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_breaker.png",
+      "unlock": {
+        "type": "level",
+        "value": 61
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 0.8,
+        "incomeMultiplier": 0.75,
+        "hungerCostMultiplier": 0.6,
+        "growthMultiplier": 0.95
+      },
+      "skills": [
+        "系统熔断"
+      ]
+    },
+    "sacrificer": {
+      "id": "sacrificer",
+      "name": "献祭鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_sacrificer.png",
+      "unlock": {
+        "type": "level",
+        "value": 64
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 0.85,
+        "incomeMultiplier": 0.8,
+        "hungerCostMultiplier": 1.25,
+        "growthMultiplier": 1.2
+      },
+      "skills": [
+        "牺牲换稳定"
+      ]
+    },
+    "liquidator": {
+      "id": "liquidator",
+      "name": "清算鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_liquidator.png",
+      "unlock": {
+        "type": "level",
+        "value": 67
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 1.2,
+        "incomeMultiplier": 0.9,
+        "hungerCostMultiplier": 1.3,
+        "growthMultiplier": 0.9
+      },
+      "skills": [
+        "残局处理"
+      ]
+    },
+    "mirror": {
+      "id": "mirror",
+      "name": "镜像鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_mirror.png",
+      "unlock": {
+        "type": "level",
+        "value": 70
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 1.0,
+        "incomeMultiplier": 1.0,
+        "hungerCostMultiplier": 1.0,
+        "growthMultiplier": 1.0
+      },
+      "skills": [
+        "对冲极端"
+      ]
+    },
+    "risker": {
+      "id": "risker",
+      "name": "风险鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_risker.png",
+      "unlock": {
+        "type": "level",
+        "value": 73
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 1.1,
+        "incomeMultiplier": 1.4,
+        "hungerCostMultiplier": 1.5,
+        "growthMultiplier": 0.85
+      },
+      "skills": [
+        "事件博弈"
+      ]
+    },
+    "cooler": {
+      "id": "cooler",
+      "name": "冷却鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_cooler.png",
+      "unlock": {
+        "type": "level",
+        "value": 76
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 0.85,
+        "incomeMultiplier": 0.85,
+        "hungerCostMultiplier": 0.6,
+        "growthMultiplier": 0.95
+      },
+      "skills": [
+        "节奏冷却"
+      ]
+    },
+    "observer": {
+      "id": "observer",
+      "name": "观测鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_observer.png",
+      "unlock": {
+        "type": "level",
+        "value": 78
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 0.95,
+        "incomeMultiplier": 0.95,
+        "hungerCostMultiplier": 0.85,
+        "growthMultiplier": 1.0
+      },
+      "skills": [
+        "局势判断"
+      ]
+    },
+    "finisher": {
+      "id": "finisher",
+      "name": "终局鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_finisher.png",
+      "unlock": {
+        "type": "level",
+        "value": 80
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 1.15,
+        "incomeMultiplier": 1.6,
+        "hungerCostMultiplier": 1.7,
+        "growthMultiplier": 0.75
+      },
+      "skills": [
+        "最后冲刺"
+      ]
+    },
+    "oracle": {
+      "id": "oracle",
+      "name": "先知鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_oracle.png",
+      "unlock": {
+        "type": "level",
+        "value": 81
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 1.0,
+        "incomeMultiplier": 0.95,
+        "hungerCostMultiplier": 0.85,
+        "growthMultiplier": 1.0
+      },
+      "skills": [
+        "事件预期"
+      ]
+    },
+    "auditor": {
+      "id": "auditor",
+      "name": "审计鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_auditor.png",
+      "unlock": {
+        "type": "level",
+        "value": 84
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 0.95,
+        "incomeMultiplier": 0.95,
+        "hungerCostMultiplier": 0.75,
+        "growthMultiplier": 1.0
+      },
+      "skills": [
+        "结算缓冲"
+      ]
+    },
+    "broker": {
+      "id": "broker",
+      "name": "中介鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_broker.png",
+      "unlock": {
+        "type": "level",
+        "value": 87
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 1.0,
+        "incomeMultiplier": 1.05,
+        "hungerCostMultiplier": 0.95,
+        "growthMultiplier": 0.9
+      },
+      "skills": [
+        "波动对冲"
+      ]
+    },
+    "delayer": {
+      "id": "delayer",
+      "name": "延迟鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_delayer.png",
+      "unlock": {
+        "type": "level",
+        "value": 90
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 0.9,
+        "incomeMultiplier": 0.9,
+        "hungerCostMultiplier": 0.6,
+        "growthMultiplier": 0.95
+      },
+      "skills": [
+        "拖延失败"
+      ]
+    },
+    "amplifier": {
+      "id": "amplifier",
+      "name": "放大鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_amplifier.png",
+      "unlock": {
+        "type": "level",
+        "value": 93
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 1.1,
+        "incomeMultiplier": 1.45,
+        "hungerCostMultiplier": 1.6,
+        "growthMultiplier": 0.85
+      },
+      "skills": [
+        "事件放大"
+      ]
+    },
+    "hedger": {
+      "id": "hedger",
+      "name": "对冲鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_hedger.png",
+      "unlock": {
+        "type": "level",
+        "value": 96
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 1.0,
+        "incomeMultiplier": 1.0,
+        "hungerCostMultiplier": 0.85,
+        "growthMultiplier": 1.0
+      },
+      "skills": [
+        "风险对冲"
+      ]
+    },
+    "registrar": {
+      "id": "registrar",
+      "name": "书记鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_registrar.png",
+      "unlock": {
+        "type": "level",
+        "value": 98
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 0.95,
+        "incomeMultiplier": 0.9,
+        "hungerCostMultiplier": 0.8,
+        "growthMultiplier": 1.0
+      },
+      "skills": [
+        "系统整理"
+      ]
+    },
+    "arbiter": {
+      "id": "arbiter",
+      "name": "裁决鸭",
+      "icon": "images/icon_duck_m.png",
+      "sprite": "images/duck/duckduck_arbiter.png",
+      "unlock": {
+        "type": "level",
+        "value": 100
+      },
+      "multipliers": {
+        "eatSpeedMultiplier": 1.0,
+        "incomeMultiplier": 1.0,
+        "hungerCostMultiplier": 0.9,
+        "growthMultiplier": 1.0
+      },
+      "skills": [
+        "极端平衡"
+      ]
     }
   }
 }

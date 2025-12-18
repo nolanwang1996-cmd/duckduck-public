@@ -135,11 +135,7 @@ function drawButton(x, y, w, h, state = 'normal', variant = 'primary', options =
     ctx.fill();
     ctx.globalAlpha = 1;
     
-    // 顶部高光
-    ctx.fillStyle = colorScheme.highlight;
-    ctx.beginPath();
-    ctx.roundRect(actualX + 6, actualY + 3, actualW - 12, actualH * 0.35, [r - 4, r - 4, 4, 4]);
-    ctx.fill();
+    // ✅ [移除高光] 顶部高光已移除（用户要求）
     
     // 底缘暗边
     ctx.globalAlpha = 0.28;

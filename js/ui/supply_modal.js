@@ -33,7 +33,7 @@ function drawSupplyModal() {
     // 绘制通用面板
     const { content, buttons } = drawModalPanel(
         { x: modalX, y: modalY, w: modalW, h: modalH },
-        '📦 补给',
+        null,
         {
             showClose: true,
             showMask: true,
@@ -42,7 +42,8 @@ function drawSupplyModal() {
     );
     
     // Tab 按钮（在内容区域上方）
-    const tabY = modalY + 60; // 标题下方
+    // 🟢 [修复遮挡] 关闭按钮高度34px，位置y+10到y+44，Tab应该在y+50之后
+    const tabY = modalY + 50; // 确保不遮挡关闭按钮（关闭按钮在y+10到y+44）
     const tabH = 36;
     const tabW = (content.w - 40) / 3;
     const tabX0 = content.x;
@@ -417,8 +418,11 @@ function handleBuyItem(itemId) {
     if (item.type === 'consumable') {
         // consumable → state.inventory[itemId] += 1
         if (!state.inventory) state.inventory = {};
+        const { spend } = require('../js/economy.js');
+        if (!spend(item.priceBuy, `buy_item_${itemId}`)) {
+            return;
+        }
         state.inventory[itemId] = (state.inventory[itemId] || 0) + 1;
-        state.money -= item.priceBuy;
         showMsg(`✅ 购买 ${item.name} x1`);
     } else if (item.type === 'durable') {
         // durable → state.equipment[itemId] = {durability, equipped:true/false}
@@ -443,7 +447,10 @@ function handleBuyItem(itemId) {
             // 如果已存在，增加数量或恢复耐久
             state.equipment[itemId].durability = durabilityMax;
         }
-        state.money -= item.priceBuy;
+        const { spend } = require('../js/economy.js');
+        if (!spend(item.priceBuy, `buy_item_${itemId}`)) {
+            return;
+        }
         showMsg(`✅ 购买 ${item.name}`);
     } else if (item.type === 'permanent') {
         // permanent → state.permanent[itemId]=true
@@ -452,8 +459,11 @@ function handleBuyItem(itemId) {
             showMsg('⚠️ 已拥有该永久道具');
             return;
         }
+        const { spend } = require('../js/economy.js');
+        if (!spend(item.priceBuy, `buy_item_${itemId}`)) {
+            return;
+        }
         state.permanent[itemId] = true;
-        state.money -= item.priceBuy;
         showMsg(`✅ 激活 ${item.name}`);
     }
     

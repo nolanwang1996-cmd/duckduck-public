@@ -74,28 +74,30 @@ const IMG = {
 };
 
 // 图片源
-IMG.bg.src = 'images/bg.jpg'; IMG.bg_lobby.src = 'images/bg_lobby.jpg'; IMG.logo_duck.src = 'images/game_logo.png'; IMG.panel_lobby.src = 'images/panel_lobby.png';
-IMG.btn_start.src = 'images/btn_start.png'; IMG.icon_guide.src = 'images/icon_guide.png'; IMG.icon_mail.src = 'images/icon_mail.png';
+// 🟢 修复：项目内不存在 images/bg.jpg / btn_start.png / btn_blue.png / again.png / btn_arrow_left.png / btn_arrow_right.png / duck_green.png / dog_bg.png
+// 为了避免 ENOENT 噪音 & broken image 崩溃，这里统一指向现有素材（这些旧资源目前也基本不再使用）。
+IMG.bg.src = 'images/bg_lobby.jpg'; IMG.bg_lobby.src = 'images/bg_lobby.jpg'; IMG.logo_duck.src = 'images/game_logo.png'; IMG.panel_lobby.src = 'images/panel_lobby.png';
+IMG.btn_start.src = 'images/btn_green.png'; IMG.icon_guide.src = 'images/icon_guide.png'; IMG.icon_mail.src = 'images/icon_mail.png';
 IMG.avatar.src = 'images/avatar.png'; IMG.btn_coin.src = 'images/btn_coin.png'; IMG.icon_lv.src = 'images/icon_lv.png'; IMG.icon_home.src = 'images/icon_home.png';
 // 🟢 [资源重构] icon_coin 和 icon_rank 已移至 images/new/ 加载（见下方）
 IMG.icon_duck_male.src = 'images/icon_duck_male.png'; IMG.icon_duck_female.src = 'images/icon_duck_female.png'; IMG.icon_roast.src = 'images/icon_roast.png';
 IMG.icon_net_hand.src = 'images/icon_net_hand.png'
 IMG.btn_sun.src = 'images/btn_sun.png'; IMG.icon_sun.src = 'images/icon_sun.png'; IMG.moon.src = 'images/moon.png';
-IMG.btn_green.src = 'images/btn_green.png'; IMG.btn_blue.src = 'images/btn_blue.png'; IMG.btn_close.src = 'images/btn_close.png';
-IMG.fail.src = 'images/fail.png'; IMG.again.src = 'images/again.png'; IMG.sickle.src = 'images/sickle.png';
+IMG.btn_green.src = 'images/btn_green.png'; IMG.btn_blue.src = 'images/btn_green.png'; IMG.btn_close.src = 'images/btn_close.png';
+IMG.fail.src = 'images/fail.png'; IMG.again.src = 'images/menu.png'; IMG.sickle.src = 'images/sickle.png';
 IMG.item_seed.src = 'images/icon_seed.png'; IMG.item_dog.src = 'images/dog.png'; IMG.item_goose.src = 'images/icon_goose.png'; IMG.item_potion.src = 'images/icon_potion.png'; IMG.icon_net.src = 'images/icon_net.png'; IMG.icon_firefly.src = 'images/icon_firefly.png';
 IMG.item_fodder_sos.src = 'images/fodder_sos.png'; // 🟢 确保本地文件名是这个，或者你自己改名
-// 🟢 [杜绝老鸭回退] 默认鸭也指向新鸭素材（仍保留 IMG.duck 作为 fallback）
-IMG.duck.src = 'images/duck/duckduck_Cleaner.png'; IMG.black_swan.src = 'images/black_swan.png'; 
+// 🟢 [杜绝老鸭回退] 默认鸭也指向普通鸭素材（仍保留 IMG.duck 作为 fallback）
+IMG.duck.src = 'images/duck/duckduck_normal.png'; IMG.black_swan.src = 'images/black_swan.png'; 
 IMG.duck_sick.src = 'images/duck_sick.png'; IMG.duck_starve_1.src = 'images/duck_die_1.png'; IMG.duck_starve_2.src = 'images/duck_die_1-2.png'; IMG.duck_overeat.src = 'images/duck_die_4.png';
 IMG.skull.src = 'images/skull.png';
 IMG.lotus_1.src = 'images/icon_lotus_1.png'; IMG.lotus_2.src = 'images/icon_lotus_2.png'; IMG.lotus_3.src = 'images/icon_lotus_3.png'; IMG.lotus_4.src = 'images/icon_lotus_4.png';
 IMG.garbage_1.src = 'images/garbage_1.png'; IMG.garbage_2.src = 'images/garbage_2.png'; IMG.chest.src = 'images/chest.png';
-IMG.btn_arrow_left.src = 'images/btn_arrow_left.png'; IMG.btn_arrow_right.src = 'images/btn_arrow_right.png';
+IMG.btn_arrow_left.src = 'images/icon/icon_back.png'; IMG.btn_arrow_right.src = 'images/icon/icon_back.png';
 IMG.icon_game_club.src = 'images/icon_game-club.png'; 
-IMG.duck_green.src = 'images/duck_green.png';
+IMG.duck_green.src = 'images/duck.png';
 IMG.dog_sit.src = 'images/dog_sit.png'; IMG.dog_run.src = 'images/dog_run.png'; IMG.dog_eat.src = 'images/dog_eat.png'; IMG.dog_sleep.src = 'images/dog_sleep.png';
-IMG.dog_leave1.src = 'images/dog_leave1.png'; IMG.dog_leave2.src = 'images/dog_leave2.png'; IMG.dog_leave3.src = 'images/dog_leave3.png'; IMG.dog_bg.src = 'images/dog_bg.png'; IMG.dog_bowl.src = 'images/dog_bowl.png';
+IMG.dog_leave1.src = 'images/dog_leave1.png'; IMG.dog_leave2.src = 'images/dog_leave2.png'; IMG.dog_leave3.src = 'images/dog_leave3.png'; IMG.dog_bg.src = 'images/bg_lobby.jpg'; IMG.dog_bowl.src = 'images/dog_bowl.png';
 IMG.icon_weasel.src = 'images/icon_weasel.png'; IMG.nuke.src = 'images/nuke.png';
 IMG.icon_warehouse.src = 'images/icon_warehouse.png'; IMG.icon_clipboard.src = 'images/icon_clipboard.png'; IMG.icon_bag.src = 'images/icon_bag.png'; IMG.icon_stewed_goose.src = 'images/icon_stewed_goose.png';
 // 🐟 Level 6: 变异生态系统素材
@@ -119,23 +121,38 @@ IMG.ripple_soft = wx.createImage();
 IMG.ripple_soft.src = 'images/fx/ripple_soft.png';
 IMG.ripple_soft.onerror = () => console.warn('[资源] 加载失败: images/fx/ripple_soft.png (将使用占位绘制)');
 
-// 🟢 [资源重构] 水面背景（从 images/pond/ 加载）
+// 🟢 [资源重构] 水面背景（正常状态使用本地，其他状态从云端加载）
 IMG.pond_normal = wx.createImage();
-IMG.pond_drought = wx.createImage();
-IMG.pond_frozen = wx.createImage();
-IMG.pond_polluted = wx.createImage();
 IMG.pond_normal.src = 'images/pond/pond_water_normal.png';
-IMG.pond_drought.src = 'images/pond/pond_water_drought.png';
-IMG.pond_frozen.src = 'images/pond/pond_water_frozen.png';
-IMG.pond_polluted.src = 'images/pond/pond_water_polluted.png';
 IMG.pond_normal.onerror = () => console.warn('[ASSET_MISSING]', 'pond_normal', 'images/pond/pond_water_normal.png');
-IMG.pond_drought.onerror = () => console.warn('[ASSET_MISSING]', 'pond_drought', 'images/pond/pond_water_drought.png');
-IMG.pond_frozen.onerror = () => console.warn('[ASSET_MISSING]', 'pond_frozen', 'images/pond/pond_water_frozen.png');
-IMG.pond_polluted.onerror = () => console.warn('[ASSET_MISSING]', 'pond_polluted', 'images/pond/pond_water_polluted.png');
 IMG.pond_normal.onload = () => console.log('[ASSET_OK]', 'pond_normal', IMG.pond_normal.src);
-IMG.pond_drought.onload = () => console.log('[ASSET_OK]', 'pond_drought', IMG.pond_drought.src);
-IMG.pond_frozen.onload = () => console.log('[ASSET_OK]', 'pond_frozen', IMG.pond_frozen.src);
-IMG.pond_polluted.onload = () => console.log('[ASSET_OK]', 'pond_polluted', IMG.pond_polluted.src);
+
+// 🟢 [云端背景] 非正常状态的背景从云端加载
+const CLOUD_POND_BASE = CLOUD_ROOT + 'images/pond/';
+const cloudPondStates = {
+    'drought': 'pond_water_drought.jpg',
+    'frozen': 'pond_water_frozen.jpg',
+    'polluted': 'pond_water_polluted.jpg',
+    'Flooded': 'pond_water_Flooded.jpg',
+    'Heatwave': 'pond_water_Heatwave.jpg',
+    'Smog': 'pond_water_Smog.jpg',
+    'Autumn': 'pond_water_Autumn.jpg',
+    'Breeding': 'pond_water_Breeding.jpg'
+};
+
+// 创建云端背景图片对象（延迟加载）
+IMG.pond_cloud = {};
+for (let state in cloudPondStates) {
+    IMG.pond_cloud[state] = wx.createImage();
+    IMG.pond_cloud[state].src = CLOUD_POND_BASE + cloudPondStates[state];
+    IMG.pond_cloud[state].onerror = () => console.warn('[ASSET_MISSING]', `pond_cloud.${state}`, IMG.pond_cloud[state].src);
+    IMG.pond_cloud[state].onload = () => console.log('[ASSET_OK]', `pond_cloud.${state}`, IMG.pond_cloud[state].src);
+}
+
+// 🟢 [兼容性] 保留旧的引用（指向云端图片）
+IMG.pond_drought = IMG.pond_cloud['drought'];
+IMG.pond_frozen = IMG.pond_cloud['frozen'];
+IMG.pond_polluted = IMG.pond_cloud['polluted'];
 
 // 🟢 [资源重构] 天气覆盖层（从 images/weather/ 加载）
 IMG.overlay_rain = wx.createImage();
@@ -163,8 +180,8 @@ IMG.overlay_heat.onload = () => console.log('[ASSET_OK]', 'overlay_heat', IMG.ov
 // 🟢 [资源重构] 新鸭子 sprite 映射（统一从 images/duck/ 加载，使用 duckSprites 对象）
 IMG.duckSprites = {};
 const duckSpriteMap = {
-    // 🟢 为了“肉眼可见已换新鸭”，normal 也映射到新鸭素材（否则会一直看起来像没换）
-    normal: 'images/duck/duckduck_Cleaner.png',
+    // 🟢 normal 使用独立的 normal 素材
+    normal: 'images/duck/duckduck_normal.png',
     cleaner: 'images/duck/duckduck_Cleaner.png',
     golden: 'images/duck/duckduck_Golden.png',
     cold_resistant: 'images/duck/duckduck_Cold.png',
@@ -284,4 +301,62 @@ CONF.SHOP_ITEMS[5].icon = IMG.icon_net;
 const { initItemIcons } = require('./config_items.js');
 initItemIcons(); 
 
-module.exports = { IMG, AUDIO };
+/**
+ * 🟢 [云端背景] 统一的池塘背景获取函数
+ * 根据环境状态返回对应的背景图片（正常状态使用本地，其他状态使用云端）
+ * @param {Object} env - 环境状态对象 {weather, water, pondState}
+ * @returns {Image} 背景图片对象
+ */
+function getPondBackgroundImage(env = {}) {
+    // 优先检查 pondState（新系统）
+    if (env.pondState && env.pondState !== 'normal') {
+        const cloudImg = IMG.pond_cloud[env.pondState];
+        if (cloudImg && cloudImg.complete) return cloudImg;
+    }
+    
+    // 兼容旧系统：water 和 weather
+    if (env.water === 'polluted') {
+        const cloudImg = IMG.pond_cloud['polluted'];
+        if (cloudImg && cloudImg.complete) return cloudImg;
+    }
+    
+    if (env.weather === 'cold') {
+        const cloudImg = IMG.pond_cloud['frozen'];
+        if (cloudImg && cloudImg.complete) return cloudImg;
+    }
+    
+    if (env.weather === 'heat' || env.weather === 'Heatwave' || env.weather === 'drought') {
+        // 优先使用 Heatwave，如果没有则使用 drought
+        const cloudImg = IMG.pond_cloud['Heatwave'] || IMG.pond_cloud['drought'];
+        if (cloudImg && cloudImg.complete) return cloudImg;
+    }
+    
+    // 其他新状态
+    if (env.weather === 'Flooded' || env.pondState === 'Flooded') {
+        const cloudImg = IMG.pond_cloud['Flooded'];
+        if (cloudImg && cloudImg.complete) return cloudImg;
+    }
+    
+    if (env.weather === 'Smog' || env.pondState === 'Smog') {
+        const cloudImg = IMG.pond_cloud['Smog'];
+        if (cloudImg && cloudImg.complete) return cloudImg;
+    }
+    
+    if (env.weather === 'Autumn' || env.pondState === 'Autumn') {
+        const cloudImg = IMG.pond_cloud['Autumn'];
+        if (cloudImg && cloudImg.complete) return cloudImg;
+    }
+    
+    if (env.weather === 'Breeding' || env.pondState === 'Breeding') {
+        const cloudImg = IMG.pond_cloud['Breeding'];
+        if (cloudImg && cloudImg.complete) return cloudImg;
+    }
+    
+    // 默认返回正常状态（本地图片）
+    if (IMG.pond_normal && IMG.pond_normal.complete) return IMG.pond_normal;
+    
+    // 回退
+    return (IMG.bg_lobby && IMG.bg_lobby.complete) ? IMG.bg_lobby : null;
+}
+
+module.exports = { IMG, AUDIO, getPondBackgroundImage };

@@ -24,31 +24,37 @@ const H = (v) => Math.round(v * scale);
  * @returns {Object} 包含头像、名字、等级、金币、进度条等位置信息
  */
 function getTopHudLayout() {
-    // 🎯 Cursor UI 指令：顶部状态栏重构（固定 120px 高度）
-    const topHeight = 120;
+    // 🎯 Cursor UI 指令：顶部状态栏重构（扩大高度以容纳倍率信息）
+    // 🟢 [UI调整] 顶部HUD高度缩小，四周留5px内边距，底部减少30px
+    // ✅ [优化内边距] 底部增加内边距，避免紧凑
+    const topHeight = 110; // 从140减少30px到110，因为内容重新排版后底部空了一大块
     const topBar = { x: 0, y: topOffset, w: screenWidth, h: topHeight };
 
     // 左侧卡片（x:20, y:20, w:260, h:80）
+    // ✅ [优化内边距] 底部增加内边距，避免紧凑
+    const bottomPadding = 8; // 底部内边距
     const leftCard = {
         x: 20,
-        y: topOffset + 20,
+        y: topOffset + 5, // 🟢 [UI调整] 顶部HUD内边距5px
         w: 260,
-        h: 80,
+        h: 80 - bottomPadding, // 减少高度，留出底部内边距
         r: 16
     };
 
     // 右侧经济卡片（x:屏宽-300, y:20, w:280, h:80）
     const econCard = {
         x: Math.max(20, screenWidth - 300),
-        y: topOffset + 20,
+        y: topOffset + 5, // 🟢 [UI调整] 顶部HUD内边距5px
         w: 280,
-        h: 80,
+        h: 80 - bottomPadding, // 减少高度，留出底部内边距
         r: 16
     };
 
-    // 金币/目标锚点（用于飞行动画的终点）
-    const coinAnchor = { x: econCard.x + 28, y: econCard.y + 26 };
-    const targetAnchor = { x: econCard.x + 28, y: econCard.y + 58 };
+    // 🟢 [优化] 金币/目标锚点（用于飞行动画的终点）- 确保始终在右上角
+    // 金币显示在右上角，所以锚点应该在右上角，而不是跟随econCard（可能因屏幕宽度较小而偏左）
+    const coinAnchorX = Math.max(econCard.x + 28, screenWidth - 100);  // 确保在右上角区域
+    const coinAnchor = { x: coinAnchorX, y: econCard.y + 26 };
+    const targetAnchor = { x: coinAnchorX, y: econCard.y + 58 };
 
     return { topHeight, topBar, leftCard, econCard, coinAnchor, targetAnchor };
 }
@@ -61,27 +67,30 @@ function getTopHudLayout() {
 function getRightIconLayout() {
     // C1：右侧 5 个按钮（从上到下）
     const iconSize = 48;
-    // 🟢 更紧凑一点（截图里间距偏大）
-    const iconGap = 26;
+    // 🟢 [UI调整] 图标间距缩小20%，检查重叠问题
+    const iconGap = Math.floor(26 * 0.8); // 26 * 0.8 = 20.8，约21
     const rightX = screenWidth - 18 - iconSize;
-    const firstIconY = topOffset + 110; // 避开微信胶囊
+    // 🟢 [UI调整] 第一个图标位置调整，确保不和其他UI元素重叠
+    const firstIconY = topOffset + 150; // 从110调整到150，避开顶部HUD（高度140+5px内边距）
 
+    // 🟢 [优化] 按钮上移2px，底下的圆形不变
+    const buttonOffsetY = -2;
     return {
         iconSize,
         iconGap,
         rightX,
         firstIconY,
         // barn（可留但不是必须）
-        barn: { x: rightX, y: firstIconY + (iconSize + iconGap) * 0, w: iconSize, h: iconSize },
+        barn: { x: rightX, y: firstIconY + (iconSize + iconGap) * 0 + buttonOffsetY, w: iconSize, h: iconSize },
         // supply（由原 shop+bag 合并）
-        supply: { x: rightX, y: firstIconY + (iconSize + iconGap) * 1, w: iconSize, h: iconSize },
+        supply: { x: rightX, y: firstIconY + (iconSize + iconGap) * 1 + buttonOffsetY, w: iconSize, h: iconSize },
         // warehouse（生鲜仓库：蛋/产品）
-        warehouse: { x: rightX, y: firstIconY + (iconSize + iconGap) * 2, w: iconSize, h: iconSize },
+        warehouse: { x: rightX, y: firstIconY + (iconSize + iconGap) * 2 + buttonOffsetY, w: iconSize, h: iconSize },
         // quest
-        quest: { x: rightX, y: firstIconY + (iconSize + iconGap) * 3, w: iconSize, h: iconSize },
+        quest: { x: rightX, y: firstIconY + (iconSize + iconGap) * 3 + buttonOffsetY, w: iconSize, h: iconSize },
         // settings（暂停可合并进设置页）
-        settings: { x: rightX, y: firstIconY + (iconSize + iconGap) * 4, w: iconSize, h: iconSize },
-        // 兼容：Level 4 夜晚“跳过黑夜(AD)”按钮
+        settings: { x: rightX, y: firstIconY + (iconSize + iconGap) * 4 + buttonOffsetY, w: iconSize, h: iconSize },
+        // 兼容：Level 4 夜晚"跳过黑夜(AD)"按钮
         nightSkip: { x: screenWidth - 18 - 130, y: topOffset + 110 + (iconSize + iconGap) * 5, w: 130, h: 40 }
     };
 }
@@ -219,8 +228,8 @@ function getPopupLayout(type) {
             h = 520;
             break;
         case 'duckTypeSelect':
-            w = 300;
-            h = 400;
+            w = screenWidth * 0.92; // 增大弹窗宽度以容纳宫格
+            h = screenHeight * 0.75; // 增大弹窗高度
             break;
         case 'leaderboard':
             w = screenWidth * 0.9;
@@ -243,9 +252,12 @@ function getPopupLayout(type) {
     let py = (screenHeight - h) / 2;
     
     // 关闭按钮：扩大热区 +12px
-    let closeSize = 50;
-    let closeX = px + w - closeSize;
-    let closeY = py;
+    // 🟢 [修复] 关闭按钮坐标：与 drawBarnPopupGlass 中的实际绘制位置保持一致
+    // 注意：drawBarnPopupGlass 中 cy = actualY + 10，而 actualY = y + transform.y
+    // 为了简化，我们使用 py + 10，因为动画结束后 transform.y 通常是 0
+    let closeSize = 34;
+    let closeX = px + w - closeSize - 10;
+    let closeY = py + 10; // 与 drawBarnPopupGlass 中的 cy = actualY + 10 保持一致（transform.y=0时）
     let closeRect = {
         x: closeX - 12,
         y: closeY - 12,
@@ -538,10 +550,14 @@ function getStartLayout() {
     let avatarSize = 80;
     let avatarX = screenWidth / 2 - avatarSize / 2;
     let avatarY = pY + 30;
-    let btnW = 180;
-    let btnH = 54;
-    let btnX = (screenWidth - btnW) / 2;
-    let btnY = pY + pH * 0.40;
+    // 🟢 [需求] 开始游戏按钮宽度自适应，字号和高度增大
+    // 估算文本宽度：28px字号，"开始游戏"约4个字符，每个中文字符约28px，加上内边距
+    const estimatedTextWidth = 4 * 28; // 估算宽度（中文字符）
+    const btnPadding = 50; // 左右内边距（增大）
+    const btnW = Math.max(220, estimatedTextWidth + btnPadding); // 最小宽度220，根据文本自适应
+    const btnH = 70; // 增大高度（从54改为70）
+    const btnX = (screenWidth - btnW) / 2;
+    const btnY = pY + pH * 0.40;
     let iconSize = 50;
     let gap = 16;
     let totalW = iconSize * 4 + gap * 3;
@@ -711,15 +727,24 @@ function getBarnPopupLayout() {
  */
 function getDuckTypeSelectLayout() {
     const popup = getPopupLayout('duckTypeSelect');
-    const btnH = 50;
-    const btnGap = 12;
-    const startY = popup.py + 80;
-
-    // 🟢 [批次3] 分页：避免鸭子类型过多把弹窗撑爆
-    const footerH = 56;
-    const contentH = popup.h - 80 - footerH;
-    const perPage = Math.max(3, Math.floor(contentH / (btnH + btnGap)));
-    const pagerY = popup.py + popup.h - 44;
+    
+    // 🟢 [宫格布局] 使用3列布局，每页显示更多鸭子
+    const cols = 3; // 3列
+    const cardGap = 12; // 卡片间距
+    const contentPadding = 20; // 内容边距
+    const headerH = 50; // 顶部空间（Tab下方）
+    const footerH = 60; // 底部空间（分页按钮）
+    const contentH = popup.h - headerH - footerH;
+    
+    // 计算卡片尺寸
+    const availableW = popup.w - contentPadding * 2;
+    const cardW = Math.floor((availableW - (cols - 1) * cardGap) / cols);
+    const cardH = 140; // 固定卡片高度
+    const rows = Math.floor((contentH + cardGap) / (cardH + cardGap));
+    const perPage = cols * rows; // 每页显示数量
+    
+    const startY = popup.py + headerH;
+    const pagerY = popup.py + popup.h - 50;
     const pagerBtnW = 110;
     const pagerBtnH = 34;
     const prevButton = { x: popup.px + 20, y: pagerY, w: pagerBtnW, h: pagerBtnH };
@@ -727,10 +752,13 @@ function getDuckTypeSelectLayout() {
 
     return {
         popup,
-        btnH,
-        btnGap,
+        cols,
+        rows,
+        cardW,
+        cardH,
+        cardGap,
+        contentPadding,
         startY,
-        btnW: popup.w - 40,
         perPage,
         prevButton,
         nextButton

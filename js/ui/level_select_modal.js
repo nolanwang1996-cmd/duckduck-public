@@ -36,8 +36,8 @@ function getLevelEnvIcons(levelConfig) {
         icons.push({ icon: IMG.icon_cold, label: '寒冷' });
     }
     
-    // 污染（从 features 或 climate 读取）
-    if (levelConfig.features?.polluted || climate.polluted) {
+    // 污染（从 featureFlags 或 climate 读取）
+    if (levelConfig.featureFlags?.polluted || climate.polluted) {
         icons.push({ icon: IMG.icon_polluted, label: '污染' });
     }
     
@@ -76,7 +76,7 @@ function drawLevelSelectModal() {
     // 绘制通用面板 - 🟢 不在这里绘制翻页按钮，后面自己绘制
     const { content, buttons } = drawModalPanel(
         { x: modalX, y: modalY, w: modalW, h: modalH },
-        '关卡选择',
+        null,
         {
             showClose: true,
             showMask: true,

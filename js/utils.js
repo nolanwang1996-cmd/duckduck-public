@@ -139,7 +139,9 @@ function drawPopupPanel(x, y, w, h, title, modalId = null) {
     ctx.stroke();
 
     // 标题
-    drawText(title, x + w / 2, actualY + 42, 22, '#FFFFFF', { stroke: true, strokeColor: 'rgba(0,0,0,0.30)', strokeWidth: 4 });
+    if (title) {
+        drawText(title, x + w / 2, actualY + 42, 22, '#FFFFFF', { stroke: true, strokeColor: 'rgba(0,0,0,0.30)', strokeWidth: 4 });
+    }
 
     // 关闭按钮（右上）
     const closeSize = 34;

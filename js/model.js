@@ -56,6 +56,14 @@ let state = {
     // 🟢 [批次D] 补给系统（Shop/Bag/Gear）统一入口
     showSupply: false,
     supplyTab: 'shop', // 'shop' | 'bag' | 'gear'
+    // ✅ [战术卡牌买鸭系统] 买鸭弹窗状态
+    shopUI: {
+        open: false,
+        step: 'tactics', // 'tactics' | 'ducks' | 'all'
+        selectedTacticId: null,
+        selectedDuckId: null
+    },
+    isPausedByUI: false, // ✅ 弹窗打开时暂停时间流逝
     // 🟢 [指令9.2] 仓库弹窗Tab
     warehouseTab: 'inventory', // 'inventory' | 'orders'
     // 🟢 [指令9.3] 订单系统
@@ -155,6 +163,21 @@ let state = {
     decayTimer: 900,          // 腐烂倒计时 (15秒 * 60帧)
     warehouseShake: 0,        // 仓库按钮抖动
     
+    // ✅ [战术统计系统] 记录战术采用情况
+    tacticStats: {
+        selected: null,        // 当前主战术 id
+        main: null,            // 结算时计算的主战术（净收益最高）
+        used: {},               // { tacticId: { income, expense, actions } }
+        lastSwitchAt: 0         // 最后切换战术的时间
+    },
+    
+    // ✅ [战术成就系统] 记录战术成就状态
+    tacticAchievement: {
+        streak: 0,              // 连续成功次数
+        lastTactic: null,       // 上一次使用的战术
+        unlocked: {}            // { tacticId: true } 已解锁的战术成就
+    },
+    
     // 🟢 [批次4] 密度历史记录（用于计算水质污染时间）
     densityHistory: [],       // 最近N秒的密度记录 {density, frameCount}
     subGoalProgress: 0,        // 副目标进度
@@ -172,7 +195,76 @@ let state = {
     // 🟢 [切换新逻辑] 移除“养虾/变异浮萍/污染(扁扁)”旧系统字段
 };
 
-function spawnPlants(n) { for(let i=0;i<n;i++) state.plants.push(new Plant()); }
+/**
+ * 🟢 [荷叶保护区域] 检测点是否在荷叶保护区域内
+ * 基于固定位置（背景图中的荷叶位置），而不是动态检测植物对象
+ * @param {number} x - 检测点的x坐标
+ * @param {number} y - 检测点的y坐标
+ * @param {number} radius - 检测半径（默认0，只检测点本身）
+ * @returns {boolean} 是否在保护区域内
+ */
+function isInLotusProtectionZone(x, y, radius = 0) {
+    const { screenWidth, screenHeight } = require('./env.js');
+    
+    // 🟢 [荷叶保护区域] 基于固定位置（背景图尺寸750x1626）
+    // 截图尺寸：750x1626
+    // 左边荷叶：x:0, y:626, 保护面积200x180
+    // 需要根据实际屏幕尺寸缩放
+    const refWidth = 750;
+    const refHeight = 1626;
+    const scaleX = screenWidth / refWidth;
+    const scaleY = screenHeight / refHeight;
+    
+    // 定义多个荷叶保护区域（基于截图位置）
+    const lotusZones = [
+        // 左边荷叶（用户提供的位置）
+        { x: 0, y: 626, w: 200, h: 180 },
+        // 可以根据截图添加更多荷叶位置
+        // 例如：中间、右边等位置的荷叶
+        // { x: 300, y: 500, w: 180, h: 160 },
+        // { x: 550, y: 700, w: 200, h: 180 },
+    ];
+    
+    // 检查是否在任何保护区域内
+    for (let zone of lotusZones) {
+        const scaledX = zone.x * scaleX;
+        const scaledY = zone.y * scaleY;
+        const scaledW = zone.w * scaleX;
+        const scaledH = zone.h * scaleY;
+        
+        // 检查点（或检测半径）是否与保护区域重叠
+        const left = scaledX - radius;
+        const right = scaledX + scaledW + radius;
+        const top = scaledY - radius;
+        const bottom = scaledY + scaledH + radius;
+        
+        if (x >= left && x <= right && y >= top && y <= bottom) {
+            return true;
+        }
+    }
+    
+    return false;
+}
+
+function spawnPlants(n) { 
+    for(let i=0;i<n;i++) {
+        let attempts = 0;
+        let plant = null;
+        // 🟢 [荷叶保护区域] 浮萍生成时避开荷叶保护区域
+        do {
+            plant = new Plant();
+            if (!isInLotusProtectionZone(plant.x, plant.y, plant.size / 2)) {
+                break; // 不在保护区域内，可以使用
+            }
+            attempts++;
+            if (attempts > 20) break; // 避免无限循环
+        } while (true);
+        
+        if (plant) {
+            state.plants.push(plant);
+        }
+    }
+}
 function spawnParticle(x, y, c) { state.particles.push(new Particle(x, y, c)); }
 function spawnFloatText(t,x,y,s,c) { 
     let text = t;
@@ -194,6 +286,165 @@ function showMsg(t) {
  * @returns {object} - { incomeMul, hungerMul, eatMul } 环境倍率
  */
 /**
+ * 🟢 [扩展系统] 计算成长阶段对鸭子的影响
+ * @param {string} ageStage - 成长阶段 (young/prime/old)
+ * @returns {Object} 阶段倍率 { eatSpeed, income, hungerCost, growth, eggRate }
+ */
+function getGrowthStageMultipliers(ageStage) {
+    switch (ageStage) {
+        case 'young':
+            // 幼年：成长速度慢，产蛋率低，吃浮萍效率差
+            return {
+                eatSpeed: 0.7,
+                income: 0.8,
+                hungerCost: 0.9,
+                growth: 1.2,  // 成长速度快
+                eggRate: 0.5
+            };
+        case 'prime':
+            // 成年：正常生产效率
+            return {
+                eatSpeed: 1.0,
+                income: 1.0,
+                hungerCost: 1.0,
+                growth: 1.0,
+                eggRate: 1.0
+            };
+        case 'old':
+            // 老年：生产效率下降，但可能能下更多的蛋
+            return {
+                eatSpeed: 0.85,
+                income: 0.9,
+                hungerCost: 1.1,
+                growth: 0.8,
+                eggRate: 1.3  // 产蛋更多
+            };
+        default:
+            return { eatSpeed: 1.0, income: 1.0, hungerCost: 1.0, growth: 1.0, eggRate: 1.0 };
+    }
+}
+
+/**
+ * 🟢 [扩展系统] 计算性格对鸭子的影响
+ * @param {Object} personality - 性格配置 { type, description }
+ * @returns {Object} 性格倍率 { eatSpeed, income, hungerCost, growth, weatherResist }
+ */
+function getPersonalityMultipliers(personality) {
+    if (!personality || !personality.type) {
+        return { eatSpeed: 1.0, income: 1.0, hungerCost: 1.0, growth: 1.0, weatherResist: 1.0 };
+    }
+    
+    switch (personality.type) {
+        case 'active':
+            // 好动：活跃的鸭子更快吃掉浮萍，产蛋较多
+            return {
+                eatSpeed: 1.2,
+                income: 1.1,
+                hungerCost: 1.1,
+                growth: 1.0,
+                weatherResist: 0.9  // 更容易受天气影响
+            };
+        case 'lazy':
+            // 懒惰：吃浮萍较慢，但不容易受天气影响
+            return {
+                eatSpeed: 0.85,
+                income: 0.95,
+                hungerCost: 0.8,
+                growth: 0.95,
+                weatherResist: 1.2  // 不容易受天气影响
+            };
+        case 'greedy':
+            // 吃货：食量大，吃浮萍快，但容易受到天气和饲料的影响
+            return {
+                eatSpeed: 1.15,
+                income: 1.2,
+                hungerCost: 1.3,
+                growth: 0.9,
+                weatherResist: 0.7  // 容易受天气影响
+            };
+        case 'resilient':
+            // 坚韧：适应恶劣环境
+            return {
+                eatSpeed: 1.0,
+                income: 1.0,
+                hungerCost: 0.95,
+                growth: 1.0,
+                weatherResist: 1.3  // 不容易受天气影响
+            };
+        case 'balanced':
+        default:
+            return { eatSpeed: 1.0, income: 1.0, hungerCost: 1.0, growth: 1.0, weatherResist: 1.0 };
+    }
+}
+
+/**
+ * 🟢 [扩展系统] 计算社交行为对鸭子的影响
+ * @param {Object} socialBehavior - 社交行为配置 { type, groupBonus, conflictThreshold }
+ * @param {number} nearbyDucksCount - 附近鸭子数量
+ * @returns {Object} 社交倍率 { eatSpeed, income, hungerCost }
+ */
+function getSocialBehaviorMultipliers(socialBehavior, nearbyDucksCount) {
+    if (!socialBehavior) {
+        return { eatSpeed: 1.0, income: 1.0, hungerCost: 1.0 };
+    }
+    
+    const { type, groupBonus = 0.0, conflictThreshold = 10 } = socialBehavior;
+    
+    if (nearbyDucksCount >= conflictThreshold) {
+        // 群体冲突：过多鸭子聚集时，可能会互相竞争资源，导致效率下降
+        const conflictPenalty = Math.min(0.3, (nearbyDucksCount - conflictThreshold) * 0.05);
+        return {
+            eatSpeed: 1.0 - conflictPenalty,
+            income: 1.0 - conflictPenalty * 0.5,
+            hungerCost: 1.0 + conflictPenalty
+        };
+    }
+    
+    if (type === 'cooperative' && nearbyDucksCount > 1) {
+        // 群体协作：鸭子群体内可能存在协作行为
+        const bonus = Math.min(0.2, groupBonus * (nearbyDucksCount - 1));
+        return {
+            eatSpeed: 1.0 + bonus,
+            income: 1.0 + bonus * 0.8,
+            hungerCost: 1.0 - bonus * 0.3
+        };
+    }
+    
+    if (type === 'competitive' && nearbyDucksCount > 1) {
+        // 竞争：轻微提升效率但增加成本
+        const bonus = Math.min(0.1, 0.02 * (nearbyDucksCount - 1));
+        return {
+            eatSpeed: 1.0 + bonus,
+            income: 1.0 + bonus * 1.5,
+            hungerCost: 1.0 + bonus * 0.5
+        };
+    }
+    
+    return { eatSpeed: 1.0, income: 1.0, hungerCost: 1.0 };
+}
+
+/**
+ * 🟢 [扩展系统] 计算季节性影响
+ * @param {Object} seasonalEffect - 季节性效果配置
+ * @param {string} currentSeason - 当前季节 (spring/summer/autumn/winter)
+ * @returns {Object} 季节倍率 { eatSpeed, income, hungerCost, growth, eggRate }
+ */
+function getSeasonalMultipliers(seasonalEffect, currentSeason) {
+    if (!seasonalEffect || !currentSeason || !seasonalEffect[currentSeason]) {
+        return { eatSpeed: 1.0, income: 1.0, hungerCost: 1.0, growth: 1.0, eggRate: 1.0 };
+    }
+    
+    const seasonEffects = seasonalEffect[currentSeason];
+    return {
+        eatSpeed: seasonEffects.eatSpeedMultiplier || 1.0,
+        income: seasonEffects.incomeMultiplier || 1.0,
+        hungerCost: seasonEffects.hungerCostMultiplier || 1.0,
+        growth: seasonEffects.growthMultiplier || 1.0,
+        eggRate: seasonEffects.eggRateMultiplier || 1.0
+    };
+}
+
+/**
  * 🟢 [环境系统] 计算鸭子有效倍率（统一环境惩罚规则）
  * @param {Object} duckTypeCfg - 鸭子类型配置（含 multipliers/resist/traits）
  * @param {Object} env - 环境状态 { timeOfDay, weather, water, intensity }
@@ -212,6 +463,78 @@ function computeDuckEffectiveMultipliers(duckTypeCfg, env, duckInstance = null) 
     let hungerCost = multipliers.hungerCostMultiplier ?? duckTypeCfg.hungerCostMultiplier ?? 1.0;
     let growth = multipliers.growthMultiplier ?? duckTypeCfg.growthMultiplier ?? 1.0;
     let varianceScale = 1.0; // 默认无波动
+    
+    // 🟢 [扩展系统] 应用成长阶段影响
+    if (duckInstance && duckInstance.ageStage) {
+        const stageMul = getGrowthStageMultipliers(duckInstance.ageStage);
+        eatSpeed *= stageMul.eatSpeed;
+        income *= stageMul.income;
+        hungerCost *= stageMul.hungerCost;
+        growth *= stageMul.growth;
+    }
+    
+    // 🟢 [扩展系统] 应用性格影响
+    if (duckInstance && duckInstance.personality) {
+        const personalityMul = getPersonalityMultipliers(duckInstance.personality);
+        eatSpeed *= personalityMul.eatSpeed;
+        income *= personalityMul.income;
+        hungerCost *= personalityMul.hungerCost;
+        growth *= personalityMul.growth;
+    }
+    
+    // 🟢 [扩展系统] 应用社交行为影响
+    if (duckInstance && duckInstance.socialBehavior && state && state.ducks) {
+        // 计算附近鸭子数量（简单实现：同类型鸭子数量）
+        const nearbyDucksCount = state.ducks.filter(d => 
+            d.onField && d.duckType === duckInstance.duckType && d !== duckInstance
+        ).length;
+        const socialMul = getSocialBehaviorMultipliers(duckInstance.socialBehavior, nearbyDucksCount);
+        eatSpeed *= socialMul.eatSpeed;
+        income *= socialMul.income;
+        hungerCost *= socialMul.hungerCost;
+    }
+    
+    // 🟢 [扩展系统] 应用季节性影响
+    if (duckInstance && duckInstance.seasonalEffect && state && state.currentSeason) {
+        const seasonMul = getSeasonalMultipliers(duckInstance.seasonalEffect, state.currentSeason);
+        eatSpeed *= seasonMul.eatSpeed;
+        income *= seasonMul.income;
+        hungerCost *= seasonMul.hungerCost;
+        growth *= seasonMul.growth;
+    }
+    
+    // 🟢 [扩展系统] 应用环境适应（environmentResist）
+    if (duckInstance && duckInstance.environmentResist) {
+        const resist = duckInstance.environmentResist;
+        
+        // 根据环境类型应用抗性
+        if (env.weather === 'cold' && resist.cold !== undefined) {
+            const resistFactor = 1.0 + resist.cold;  // 正值表示抗性，负值表示易受影响
+            eatSpeed *= resistFactor;
+            income *= resistFactor;
+            hungerCost *= (1.0 / Math.max(0.5, resistFactor));  // 防止除零
+        }
+        
+        if (env.weather === 'heat' && resist.heat !== undefined) {
+            const resistFactor = 1.0 + resist.heat;
+            eatSpeed *= resistFactor;
+            income *= resistFactor;
+            hungerCost *= (1.0 / Math.max(0.5, resistFactor));
+        }
+        
+        // 干旱和风的影响（如果环境系统支持）
+        if (env.weather === 'drought' && resist.drought !== undefined) {
+            const resistFactor = 1.0 + resist.drought;
+            eatSpeed *= resistFactor;
+            hungerCost *= (1.0 / Math.max(0.5, resistFactor));
+        }
+        
+        if (env.wind && resist.wind !== undefined) {
+            const resistFactor = 1.0 + resist.wind;
+            income *= resistFactor;
+            eatSpeed *= resistFactor;
+        }
+    }
     
     // 🟢 [批次E] 污染惩罚减免：鸭棚 Lv6 生效（仅对污染强度缩放）
     let intensity = env.intensity || 1.0;
@@ -232,11 +555,14 @@ function computeDuckEffectiveMultipliers(duckTypeCfg, env, duckInstance = null) 
     if (env.timeOfDay === 'night') {
         if (hasNightResist) {
             // 抗夜：轻微加成
-            income *= 1.05;
+            income *= 1.15;
+            eatSpeed *= 1.10;
+            hungerCost *= 0.95;
         } else {
-            // 非抗夜：惩罚
-            income *= (1.0 - 0.12 * intensity);  // 默认 0.88
-            eatSpeed *= (1.0 - 0.08 * intensity);  // 默认 0.92
+            // 非抗夜：惩罚（可感知化：夜晚应显著影响效率与成本）
+            income *= (1.0 - 0.30 * intensity);    // 默认 0.70
+            eatSpeed *= (1.0 - 0.35 * intensity);  // 默认 0.65
+            hungerCost *= (1.0 + 0.20 * intensity); // 默认 1.20
         }
     }
     
@@ -244,22 +570,26 @@ function computeDuckEffectiveMultipliers(duckTypeCfg, env, duckInstance = null) 
     if (env.weather === 'cold') {
         if (hasColdResist) {
             // 抗寒：免疫，轻微加成
-            eatSpeed *= (1.0 + 0.03 * intensity);  // 默认 1.03
+            eatSpeed *= (1.0 + 0.12 * intensity);   // 默认 1.12
+            income *= (1.0 + 0.05 * intensity);     // 默认 1.05
+            hungerCost *= (1.0 - 0.10 * intensity); // 默认 0.90
         } else {
-            // 非抗寒：惩罚
-            eatSpeed *= (1.0 - 0.15 * intensity);  // 默认 0.85
-            hungerCost *= (1.0 + 0.08 * intensity);  // 默认 1.08
+            // 非抗寒：惩罚（可感知化：寒冷应明显拖慢吃浮萍，并提高成本）
+            income *= (1.0 - 0.10 * intensity);     // 默认 0.90
+            eatSpeed *= (1.0 - 0.25 * intensity);   // 默认 0.75
+            hungerCost *= (1.0 + 0.25 * intensity); // 默认 1.25
         }
     }
     
     // 3. Heat（炎热）
     if (env.weather === 'heat') {
         if (hasHeatResist) {
-            // 抗热：免疫
+            // 抗热：免疫 + 轻微降成本
+            hungerCost *= 0.90;
         } else {
-            // 非抗热：惩罚
-            eatSpeed *= (1.0 - 0.08 * intensity);  // 默认 0.92
-            hungerCost *= (1.0 + 0.12 * intensity);  // 默认 1.12
+            // 非抗热：惩罚（可感知化：炎热主要增加成本并略降效率）
+            eatSpeed *= (1.0 - 0.20 * intensity);    // 默认 0.80
+            hungerCost *= (1.0 + 0.20 * intensity);  // 默认 1.20
         }
     }
     
@@ -417,11 +747,33 @@ class Plant {
         // 🟢 向下扩展200px，让浮萍可以扩散到更下方
         const maxY = Math.max(minY + 10, screenHeight - 300 - 10 + 200);
         
-        // 🟢 [浮萍分散优化] 完全随机分布在整个区域内，避免聚集
-        // 使用均匀随机分布，让浮萍铺开在整个池塘
-        this.x = minX + Math.random() * (maxX - minX);
-        this.y = minY + Math.random() * (maxY - minY);
+        // 🟢 [浮萍分散优化] 避免在屏幕中心区域过度集中生成
+        // 使用加权随机分布，降低中心区域的生成概率
+        let centerX = (minX + maxX) / 2;
+        let centerY = (minY + maxY) / 2;
+        let centerRadius = Math.min((maxX - minX), (maxY - minY)) * 0.25; // 中心区域半径
+        
+        let attempts = 0;
+        let x, y;
+        do {
+            x = minX + Math.random() * (maxX - minX);
+            y = minY + Math.random() * (maxY - minY);
+            const distFromCenter = Math.hypot(x - centerX, y - centerY);
+            // 如果在中心区域，有70%概率重新生成（避免中心聚集）
+            if (distFromCenter < centerRadius && Math.random() < 0.7) {
+                attempts++;
+                if (attempts > 10) break; // 避免无限循环
+                continue;
+            }
+            break;
+        } while (true);
+        
+        this.x = x;
+        this.y = y;
         this.size = 0; this.isDead = false; this.typeIdx = Math.floor(Math.random() * 4);
+        // 🟢 [目标分散] 给植物一个稳定ID，用于“占用/去重”避免多鸭轨迹重叠
+        if (!state._plantIdCounter) state._plantIdCounter = 1;
+        this.pid = state._plantIdCounter++;
         this.age = 0;
         
         let chance = (CONF.LOTUS_CHANCE !== undefined) ? CONF.LOTUS_CHANCE : 0;
@@ -446,6 +798,10 @@ class Plant {
         } else { 
             this.targetSize = 15 + Math.random() * 15; 
         }
+        
+        // 🟢 [可见性优化] 确保浮萍生成时就有最小可见大小，避免"看不见但鸭子能吃到"的问题
+        // 浮萍从size=0开始生长，但至少要有3px才能被看到
+        this.size = Math.max(3, Math.random() * 5); // 初始大小3-8px，确保可见
         
         // 🟢 [切换新逻辑] 移除“变异浮萍”旧机制
         this.isMutant = false;
@@ -510,12 +866,10 @@ class Plant {
                 if (bloomAge > maxBloomLife) {
                     this.isDead = true;
                     let penalty = CONF.LOTUS_EXPLODE_PENALTY || 2.00;
-                    if (state.money >= penalty) {
-                        state.money -= penalty;
+                    const { spend } = require('./economy.js');
+                    if (spend(penalty, 'lotus_explode_penalty')) {
                         spawnFloatText(`-¥${penalty.toFixed(2)}`, this.x, this.y, 24, '#F44336');
                         vibrate('light');
-                    } else if (state.money > 0) {
-                        state.money = 0;
                     }
                     spawnFloatText(`🥀`, this.x, this.y - 30, 24, '#795548');
                 }
@@ -528,7 +882,36 @@ class Plant {
     }
     
     draw(isHealthyOrDensity) {
-        ctx.save(); ctx.translate(this.x, this.y); let s = this.size;
+        ctx.save();
+            // 🟢 [Peck Anim] 被啄食时：轻微缩小/旋转/下沉/淡出（并朝鸭嘴点吸附）
+        let px = this.x;
+        let py = this.y;
+        let s = this.size;
+        let alpha = 1.0;
+        let rot = 0;
+        let scale = 1.0;
+        if (this._peckActive && this._peckActionStart !== undefined && this._peckActionStart !== null) {
+            const frame = state.frameCount || 0;
+            const dur = Math.max(1, this._peckActionDur || 16);
+            const t = Math.max(0, Math.min(1, (frame - this._peckActionStart) / dur));
+            const ease = 1 - Math.pow(1 - t, 3); // easeOutCubic
+
+            // 🟢 [调优] 吸附更轻（最多拉近 40%）
+            const mx = (this._peckMouthX !== undefined) ? this._peckMouthX : px;
+            const my = (this._peckMouthY !== undefined) ? this._peckMouthY : py;
+            px = px + (mx - px) * ease * 0.40;
+            py = py + (my - py) * ease * 0.40 + ease * 2.2; // 下沉更少
+
+            // 缩小 + 淡出 + 旋转
+            scale = 1.0 - ease * 0.45;
+            alpha = 1.0 - ease * 0.65;
+            rot = (this._peckRotSeed || 0.8) * ease;
+        }
+
+        ctx.translate(px, py);
+        ctx.rotate(rot);
+        ctx.globalAlpha = alpha;
+        s = s * scale;
         
         if (this.isLotus && s > 5) {
             // 根据阶段选择图标（不加顶部标记）
@@ -578,13 +961,66 @@ class Plant {
 class Duck {
     constructor(specialType = null, duckTypeConfig = null) {
         // 🟢 [批次10] 支持传入 duckTypeConfig: { type: 'cleaner' } 或 { type: 'golden' } 等
-        this.x = screenWidth/2; this.y = screenHeight/2;
+        // 🟢 [鸭子分散] 初始位置随机分散，避免所有鸭子从中心开始
+        const minX = 40;
+        const maxX = screenWidth - 40;
+        const minY = topOffset + 120;
+        // 🟢 [修复] 底部活动范围：从300px减少到160px，让鸭子可以到达底部区域
+        const maxY = screenHeight - 160;
+        // 避免在屏幕正中心生成，稍微偏移
+        const centerX = screenWidth / 2;
+        const centerY = screenHeight / 2;
+        const centerRadius = 100; // 避免在这个半径内生成
+        
+        let x, y, attempts = 0;
+        do {
+            x = minX + Math.random() * (maxX - minX);
+            y = minY + Math.random() * (maxY - minY);
+            const distFromCenter = Math.hypot(x - centerX, y - centerY);
+            // 如果太靠近中心，重新生成（50%概率）
+            if (distFromCenter < centerRadius && Math.random() < 0.5) {
+                attempts++;
+                if (attempts > 5) break; // 避免无限循环
+                continue;
+            }
+            break;
+        } while (true);
+        
+        this.x = x;
+        this.y = y;
         // 🟢 [水面投影] 为每只鸭子生成唯一 ID（用于投影摆动）
         this.duckId = Math.random() * 10000;
         this.id = this.duckId; // 🟢 [资源重构] 添加 id 属性用于日志
         // 🟢 [水面游泳感] 记录上一帧位置用于计算速度
         this.prevX = this.x;
         this.prevY = this.y;
+        // 🟢 [主界面运动字段] velocity / lastPos / turnRate / trailPoints（固定长度数组）
+        this.lastPos = { x: this.x, y: this.y };
+        this.velocity = { x: 0, y: 0, speed: 0 };
+        this.turnRate = 0;
+        this._lastAngle = this.angle;
+        this._lastSpeed = 0;
+        const TRAIL_LEN = 18;
+        this.trailPoints = new Array(TRAIL_LEN);
+        for (let i = 0; i < TRAIL_LEN; i++) {
+            this.trailPoints[i] = { x: this.x, y: this.y, frame: 0, speed: 0 };
+        }
+        this._trailHead = 0;
+        this._trailCount = 0;
+        this._trailAccDist = 0;
+        // 🟢 [Bob] 漂浮参数
+        this._bobSeed = Math.random() * Math.PI * 2;
+        // 🟢 [调优] 降低漂浮幅度/频率，避免“太夸张”
+        this._bobFreq = 0.028 + Math.random() * 0.012; // 更慢
+        this._bobAmp = 0.45 + Math.random() * 0.55;    // 更轻
+        this._rippleCooldown = 0; // 🟢 波纹触发冷却，避免满屏
+        this._peckCooldown = 0;   // 🟢 啄食冷却，避免频繁点头
+        this._forageCooldown = 0; // 🟢 觅食冷却：吃完后优先自由游一会儿（更自在）
+        // 🟢 [Peck] 啄食状态
+        this._peck = { active: false, phase: 'idle', timer: 0, progress: 0, plant: null, actionFrames: 16 };
+        // 🟢 [探索优化] 初始化最近访问位置记录
+        this._lastEatPos = null;
+        this._lastEatFrame = 0;
         this.angle = Math.random() * 6.28;
         this.energy = 100; this.age = 0; this.target = null;
         // 🟢 [鸭子游泳自然化] 移动手感：目标点+缓动+停顿
@@ -649,6 +1085,16 @@ class Duck {
             this.duckName = typeConfig.name || selectedType;
             this.duckIcon = typeConfig.icon;
             this.duckSprite = typeConfig.sprite;
+            
+            // 🟢 [扩展系统] 初始化新属性
+            this.personality = typeConfig.personality || { type: 'balanced', description: '性格均衡' };
+            this.socialBehavior = typeConfig.socialBehavior || { type: 'neutral', groupBonus: 0.0, conflictThreshold: 10 };
+            this.seasonalEffect = typeConfig.seasonalEffect || {};
+            this.genetics = typeConfig.genetics || { baseStats: { strength: 5, endurance: 5, intelligence: 5 }, inheritable: false };
+            this.environmentResist = typeConfig.environmentResist || { cold: 0.0, heat: 0.0, drought: 0.0, wind: 0.0 };
+            
+            // 🟢 [扩展系统] 保存类型配置引用，供后续使用
+            this.typeConfig = typeConfig;
         }
     }
     
@@ -701,6 +1147,7 @@ class Duck {
         if (state.emergencyTimer > 0) {
             if(this.energy < 50) this.energy += 0.1;
             this.move(false); 
+            this._postMotionUpdate();
             return;
         }
 
@@ -740,6 +1187,18 @@ class Duck {
             // 🟢 Level 1 新手优化：产蛋间隔可配置
             let baseRate = CONF.LAY_EGG_RATE || 100;
             let rate = isBinge ? Math.floor(baseRate * 0.7) : baseRate;
+            
+            // 🟢 [扩展系统] 应用成长阶段对产蛋率的影响
+            if (this.ageStage) {
+                const stageMul = getGrowthStageMultipliers(this.ageStage);
+                rate = Math.floor(rate / stageMul.eggRate);  // 产蛋率越高，间隔越短
+            }
+            
+            // 🟢 [扩展系统] 应用季节性对产蛋率的影响
+            if (this.seasonalEffect && state && state.currentSeason) {
+                const seasonMul = getSeasonalMultipliers(this.seasonalEffect, state.currentSeason);
+                rate = Math.floor(rate / seasonMul.eggRate);
+            }
             
             // 🟢 [批次9] 成长过老惩罚：growth > 80 的鸭 income_rate * 0.85
             let incomeRate = this.growth > 80 ? 0.85 : 1.0;
@@ -782,34 +1241,83 @@ class Duck {
         // 🟢 [前置清理] 移除老死和饿死逻辑，鸭子永远存活
         if (this.energy <= 0) { this.energy = 1; } // 能量最低保持为1
         
-        // 🟢 [修复饿瘦观感] 饥饿扣费：只要"吃不到浮萍/灭绝"，就扣钱（先按 isExtinct 做最小可用）
-        // 备注：之后我们再把 hungry 判定升级成"本帧实际吃到量不足"，会更真实
-        if (isExtinct) {
-            this.hungerCostTimer++;
-            // 每秒（60帧）扣除一次
-            if (this.hungerCostTimer >= 60) {
-                this.hungerCostTimer = 0;
-                // 🟢 [批次9] 成长过老惩罚：growth > 80 的鸭 hungerCost * 1.15
-                let finalHungerCost = this.growth > 80 ? this.hungerCost * 1.15 : this.hungerCost;
-                // 🟢 [环境系统] 使用统一的环境倍率计算
-                const duckTypeCfg = CONF.DUCK_TYPES[this.duckType || 'normal'];
-                const effective = computeDuckEffectiveMultipliers(duckTypeCfg, state.env || { timeOfDay: 'day', weather: 'normal', water: 'normal', intensity: 1.0 }, this);
-                finalHungerCost *= effective.hungerCost;
-                state.money = Math.max(-999999, state.money - finalHungerCost);
-                // 显示扣费提示（每5秒显示一次，避免刷屏）
-                if (Math.random() < 0.2) { // 20% 概率显示，相当于每5秒一次
-                    spawnFloatText(`-${finalHungerCost.toFixed(1)}`, this.x, this.y - 20, 14, '#F44336');
-                }
-            }
-        } else {
-            // 能量恢复时重置计时器
+        // 🟢 [供需缺口扣款] 饥饿扣费已移至主循环统一处理（updateHungerCostSystem）
+        // 旧逻辑：只在 isExtinct 时扣款
+        // 新逻辑：在主循环中计算供需缺口，缺口越大扣钱越多
+        // 这里只保留计时器重置逻辑（用于其他可能的用途）
+        if (!isExtinct) {
             this.hungerCostTimer = 0;
         }
         
         this.move(isBinge);
+        this._postMotionUpdate();
+    }
+
+    // ===== Motion post-step (no allocations) =====
+    _postMotionUpdate() {
+        const frame = state.frameCount || 0;
+        const vx = this.x - (this.lastPos ? this.lastPos.x : this.prevX);
+        const vy = this.y - (this.lastPos ? this.lastPos.y : this.prevY);
+        const sp = Math.hypot(vx, vy);
+        if (this.velocity) {
+            this.velocity.x = vx;
+            this.velocity.y = vy;
+            this.velocity.speed = sp;
+        }
+
+        // turnRate (no per-frame allocations)
+        let da = this.angle - (this._lastAngle || 0);
+        while (da > Math.PI) da -= Math.PI * 2;
+        while (da < -Math.PI) da += Math.PI * 2;
+        this.turnRate = da;
+        this._lastAngle = this.angle;
+
+        // trailPoints ring buffer (distance-based)
+        const dist = sp;
+        this._trailAccDist = (this._trailAccDist || 0) + dist;
+        const pushEveryDist = 6; // px
+        if (this.trailPoints && (this._trailAccDist >= pushEveryDist || (frame % 12 === 0))) {
+            this._trailAccDist = 0;
+            const idx = this._trailHead || 0;
+            const pt = this.trailPoints[idx];
+            pt.x = this.x;
+            pt.y = this.y;
+            pt.frame = frame;
+            pt.speed = sp;
+            this._trailHead = (idx + 1) % this.trailPoints.length;
+            this._trailCount = Math.min(this.trailPoints.length, (this._trailCount || 0) + 1);
+        }
+
+        // Ripple triggers: accelerate / sharp turn / stop
+        try {
+            const { spawnRipple } = require('./effects.js');
+            const lastSp = this._lastSpeed || 0;
+            const accel = sp - lastSp;
+            const turnAbs = Math.abs(this.turnRate || 0);
+            const waterX = this.x;
+            const waterY = this.y + 25;
+            // 🟢 [调优] 加冷却 + 只在“确实明显变化”时触发（更优雅）
+            if (this._rippleCooldown > 0) this._rippleCooldown--;
+            if (this._rippleCooldown <= 0) {
+                if (accel > 2.2 && sp > 1.0) { spawnRipple(waterX, waterY, 0.75); this._rippleCooldown = 22; }
+                else if (turnAbs > 1.05 && sp > 0.75) { spawnRipple(waterX, waterY, 0.70); this._rippleCooldown = 22; }
+                else if (lastSp > 1.4 && sp < 0.08) { spawnRipple(waterX, waterY, 0.75); this._rippleCooldown = 22; }
+            }
+        } catch (e) { /* ignore */ }
+        this._lastSpeed = sp;
+
+        if (this.lastPos) {
+            this.lastPos.x = this.x;
+            this.lastPos.y = this.y;
+        }
     }
     
     move(isBinge) {
+        // 🟢 [Peck] 啄食中：停止移动/急转，直到流程结束
+        if (this._peck && this._peck.active) {
+            this._updatePeck();
+            return;
+        }
         if (this.isGlutton) {
             // 🟢 [修改] 限制怪鸭活动范围，避免靠近UI组件
             // 安全区域：左右各留80px，顶部留150px，底部留180px
@@ -844,7 +1352,9 @@ class Duck {
                     let angle = Math.atan2(this.y - p.y, this.x - p.x);
                     p.x += Math.cos(angle) * actualSuctionSpeed; 
                     p.y += Math.sin(angle) * actualSuctionSpeed;
-                    if (dist < eatRange) { p.isDead = true; if (Math.random() < 0.3) spawnParticle(p.x, p.y, '#4CAF50'); }
+                    if (dist < eatRange) {
+                        this.startPeck(p);
+                    }
                 }
             });
         }
@@ -866,21 +1376,37 @@ class Duck {
         if (this.isPanicked) {
             let speed = CONF.PANIC_MOVE_SPEED || 7.0;
             this.x += Math.cos(this.angle) * speed; this.y += Math.sin(this.angle) * speed;
-            // 🎯 Cursor UI：鸭子活动范围限制（左右 40，顶部 120，底部 300）
+            // 🎯 Cursor UI：鸭子活动范围限制（左右 40，顶部 120，底部 160）
             const minX = 40, maxX = screenWidth - 40;
-            const minY = topOffset + 120, maxY = screenHeight - 300;
+            const minY = topOffset + 120;
+            // 🟢 [修复] 底部活动范围：从300px减少到160px，让鸭子可以到达底部区域
+            const maxY = screenHeight - 160;
             if(this.x < minX || this.x > maxX) { this.angle = Math.PI - this.angle; this.x = Math.max(minX, Math.min(maxX, this.x)); }
             if(this.y < minY || this.y > maxY) { this.angle = -this.angle; this.y = Math.max(minY, Math.min(maxY, this.y)); }
             if (Math.random() < 0.15) this.angle += (Math.random()-0.5) * 3;
-            if (this.energy < 90) { for(let p of state.plants) { if (p.isDead) continue; if (isEdible(p) && Math.hypot(p.x - this.x, p.y - this.y) < 30) { p.isDead = true; this.energy = 100; if (p.isLotus) spawnParticle(this.x, this.y, '#E91E63'); break; } } }
+            if (this.energy < 90) {
+                for (let p of state.plants) {
+                    if (!p || p.isDead) continue;
+                    if (isEdible(p) && Math.hypot(p.x - this.x, p.y - this.y) < 30) {
+                        this.startPeck(p);
+                        break;
+                    }
+                }
+            }
             return; 
         }
         if (state.overflowPlants > 0 && this.energy < 90 && this.type !== 'goose') { if (Math.random() < 0.1) { state.overflowPlants--; this.energy = 100; spawnParticle(this.x, this.y, '#4CAF50'); } }
-        // 🟢 [鸭子游泳自然化] 移动手感：目标点+缓动+停顿
+        // 🟢 [调优] 更新冷却
+        if (this._peckCooldown > 0) this._peckCooldown--;
+        if (this._forageCooldown > 0) this._forageCooldown--;
+
+        // 🟢 [重做] 移动：改为速度/阻尼/转向限制的"惯性游动"，更轻盈自然
         let minX = 40;
         let maxX = screenWidth - 40;
         let minY = topOffset + 120;
-        let maxY = screenHeight - 300;
+        // 🟢 [修复] 底部活动范围：底部UI实际高度约160px（按钮55px + 间距40px + 复合条24px + 安全边距20px + 额外安全边距20px）
+        // 从300px减少到160px，让鸭子可以到达底部区域吃浮萍，同时避免与UI重叠
+        let maxY = screenHeight - 160;
         
         // 如果正在停顿，等待（但停顿期间也可以吃附近的浮萍）
         if (this.moveTimer > 0) {
@@ -891,20 +1417,7 @@ class Duck {
                     if (p.isDead || !isEdible(p)) continue; 
                     let dist = Math.hypot(p.x - this.x, p.y - this.y);
                     if (dist < 30) { 
-                        p.isDead = true; 
-                        this.energy = 100; 
-                        this.eatenDuckweed++;
-                        // 更新成长值
-                        let growthFactor = CONF.GROWTH_FACTOR || 0.5;
-                        const duckTypeCfg = CONF.DUCK_TYPES[this.duckType || 'normal'];
-                        const effective = computeDuckEffectiveMultipliers(duckTypeCfg, state.env || { timeOfDay: 'day', weather: 'normal', water: 'normal', intensity: 1.0 }, this);
-                        let growthMultiplier = effective.growth;
-                        this.growth = Math.min(100, Math.max(0, this.eatenDuckweed * growthFactor * growthMultiplier));
-                        if (this.growth < 40) this.ageStage = 'young';
-                        else if (this.growth <= 80) this.ageStage = 'prime';
-                        else this.ageStage = 'old';
-                        if (p.isLotus) spawnParticle(this.x, this.y, '#E91E63');
-                        else spawnParticle(p.x, p.y, '#4CAF50');
+                        this.startPeck(p);
                         break; 
                     } 
                 }
@@ -921,132 +1434,574 @@ class Duck {
             return;
         }
         
-        // 如果没有目标或目标已死，寻找新目标
+        // ===== Target select (with claiming + deterministic jitter) =====
+        const frame = state.frameCount || 0;
         if (!this.target || this.target.isDead) {
-            let min = 9999;
-            state.plants.forEach(p => {
-                if (isEdible(p)) {
-                    let d = Math.hypot(p.x - this.x, p.y - this.y);
-                    if (d < min) {
-                        min = d;
-                        this.target = p;
+            let best = null;
+            let bestScore = 1e9;
+            // 🟢 [行为调优] 优化觅食逻辑：提高对远处浮萍的感知
+            // - 检查是否有浮萍在视野范围内（不受距离限制）
+            // - 如果有浮萍，优先觅食而不是自由游
+            const hunger = Math.max(0, Math.min(1, (100 - (this.energy || 100)) / 70));
+            
+            // 🟢 [分散优化] 检查是否有浮萍存在，如果有就提高觅食概率
+            const hasVisiblePlants = state.plants.some(p => p && !p.isDead && isEdible(p));
+            // 如果有浮萍，大幅提高觅食概率（从22%提高到60-80%）
+            const baseForageChance = hasVisiblePlants ? (0.60 + hunger * 0.20) : (0.22 + hunger * 0.55);
+            const wantForage = (this._forageCooldown <= 0) && (Math.random() < baseForageChance);
+
+            if (wantForage) {
+                for (let i = 0; i < state.plants.length; i++) {
+                    const p = state.plants[i];
+                    if (!p || p.isDead) continue;
+                    if (!isEdible(p)) continue;
+                    // skip claimed by others recently
+                    if (p._claimedBy && p._claimedBy !== this.id && (frame - (p._claimedAt || 0)) < 35) continue;
+
+                    const dx = p.x - this.x;
+                    const dy = p.y - this.y;
+                    const d = Math.hypot(dx, dy);
+                    
+                    // 🟢 [分散优化] 避免鸭子过度聚集在中心区域
+                    // 计算浮萍距离屏幕中心的距离
+                    const centerX = screenWidth / 2;
+                    const centerY = screenHeight / 2;
+                    const distFromCenter = Math.hypot(p.x - centerX, p.y - centerY);
+                    const centerRadius = Math.min(screenWidth, screenHeight) * 0.25;
+                    
+                    // 🟢 [关键修复] 如果浮萍在中心区域，大幅增加距离惩罚
+                    // 同时，如果浮萍在边缘区域，给予距离奖励（鼓励选择边缘浮萍）
+                    let centerPenalty = 0;
+                    let edgeBonus = 0;
+                    
+                    // 🟢 [探索优化] 检查这个浮萍是否在鸭子最近访问过的区域
+                    const recentVisitRadius = 100;  // 最近访问区域半径（从80增加到100）
+                    const recentVisitPenalty = 60;  // 如果在这个区域内，增加惩罚（从50增加到60）
+                    const recentVisitDecay = 300;  // 300帧（5秒）后衰减惩罚
+                    let isRecentArea = false;
+                    if (this._lastEatPos && this._lastEatFrame !== undefined) {
+                        const framesSinceLastEat = (state.frameCount || 0) - this._lastEatFrame;
+                        const distFromLastEat = Math.hypot(p.x - this._lastEatPos.x, p.y - this._lastEatPos.y);
+                        if (distFromLastEat < recentVisitRadius && framesSinceLastEat < recentVisitDecay) {
+                            isRecentArea = true;
+                            // 如果浮萍在最近吃过的区域，大幅增加惩罚，鼓励探索新区域
+                            // 惩罚随时间衰减，距离越近惩罚越大
+                            const timeDecay = 1 - (framesSinceLastEat / recentVisitDecay);
+                            const distDecay = 1 - (distFromLastEat / recentVisitRadius);
+                            centerPenalty += recentVisitPenalty * timeDecay * distDecay;
+                        }
+                    }
+                    
+                    if (distFromCenter < centerRadius) {
+                        // 中心区域的浮萍增加额外距离惩罚，鼓励鸭子分散
+                        // 如果同时在最近访问区域，惩罚叠加
+                        centerPenalty += (centerRadius - distFromCenter) * 1.2; // 增加惩罚系数从0.8到1.2
+                    } else {
+                        // 边缘区域的浮萍给予距离奖励（减少分数，让它们更容易被选中）
+                        const maxRadius = Math.min(screenWidth, screenHeight) * 0.4;
+                        if (distFromCenter > maxRadius) {
+                            edgeBonus = -(distFromCenter - maxRadius) * 0.3; // 增加边缘奖励从0.2到0.3
+                        }
+                    }
+                    
+                    // deterministic tiny jitter to avoid same target for all ducks
+                    const pid = p.pid || 0;
+                    const jitter = (((pid * 17 + (this.duckId | 0) * 13) % 19) - 9) * 0.9; // [-8.1..8.1]
+                    const score = d + jitter + centerPenalty + edgeBonus;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = p;
                     }
                 }
-            });
-            
-            // 如果没有找到目标，设置一个随机目标点（漂浮）
-            if (!this.target) {
-                if (!this.targetX || Math.hypot(this.x - this.targetX, this.y - this.targetY) < 5) {
-                    this.targetX = minX + Math.random() * (maxX - minX);
-                    this.targetY = minY + Math.random() * (maxY - minY);
+                this.target = best;
+                if (this.target) {
+                    this.target._claimedBy = this.id;
+                    this.target._claimedAt = frame;
                 }
             } else {
-                this.targetX = this.target.x;
-                this.targetY = this.target.y;
+                this.target = null;
             }
-        } else {
-            this.targetX = this.target.x;
-            this.targetY = this.target.y;
+
+            // 🟢 [分散优化] random wander target（自由游）- 避免总是游向中心
+            if (!this.target) {
+                if (!this.targetX || Math.hypot(this.x - this.targetX, this.y - this.targetY) < 18) {
+                    // 避免自由游目标选择在屏幕中心区域
+                    const centerX = (minX + maxX) / 2;
+                    const centerY = (minY + maxY) / 2;
+                    const centerRadius = Math.min((maxX - minX), (maxY - minY)) * 0.3;
+                    
+                    let attempts = 0;
+                    let tx, ty;
+                    do {
+                        tx = minX + Math.random() * (maxX - minX);
+                        ty = minY + Math.random() * (maxY - minY);
+                        const distFromCenter = Math.hypot(tx - centerX, ty - centerY);
+                        // 如果太靠近中心，重新选择（80%概率）
+                        if (distFromCenter < centerRadius && Math.random() < 0.8) {
+                            attempts++;
+                            if (attempts > 10) break;
+                            continue;
+                        }
+                        // 🟢 [荷叶保护区域] 避开荷叶保护区域
+                        if (isInLotusProtectionZone(tx, ty, 20)) {
+                            attempts++;
+                            if (attempts > 10) break;
+                            continue;
+                        }
+                        break;
+                    } while (true);
+                    
+                    this.targetX = tx;
+                    this.targetY = ty;
+                }
+            }
         }
         
         // 🟢 防御：如果目标在边界外，直接丢弃
         if (this.target && (this.target.x < minX || this.target.x > maxX || this.target.y < minY || this.target.y > maxY)) {
             this.target = null;
-            this.targetX = minX + Math.random() * (maxX - minX);
-            this.targetY = minY + Math.random() * (maxY - minY);
+            // 🟢 [分散优化] 重新选择目标时也避免中心区域
+            const centerX = (minX + maxX) / 2;
+            const centerY = (minY + maxY) / 2;
+            const centerRadius = Math.min((maxX - minX), (maxY - minY)) * 0.3;
+            
+            let attempts = 0;
+            let tx, ty;
+            do {
+                tx = minX + Math.random() * (maxX - minX);
+                ty = minY + Math.random() * (maxY - minY);
+                const distFromCenter = Math.hypot(tx - centerX, ty - centerY);
+                if (distFromCenter < centerRadius && Math.random() < 0.8) {
+                    attempts++;
+                    if (attempts > 10) break;
+                    continue;
+                }
+                // 🟢 [荷叶保护区域] 避开荷叶保护区域
+                if (isInLotusProtectionZone(tx, ty, 20)) {
+                    attempts++;
+                    if (attempts > 10) break;
+                    continue;
+                }
+                break;
+            } while (true);
+            
+            this.targetX = tx;
+            this.targetY = ty;
+        }
+
+        // ===== Steering (inertial swim) =====
+        const vel = this.velocity || { x: 0, y: 0, speed: 0 };
+        let desiredX = this.target ? this.target.x : this.targetX;
+        let desiredY = this.target ? this.target.y : this.targetY;
+        if (desiredX === null || desiredY === null || desiredX === undefined || desiredY === undefined) {
+            desiredX = this.x;
+            desiredY = this.y;
+        }
+
+        // approach offset so ducks don't overlap (per-duck side bias)
+        if (this.target) {
+            const dx = this.target.x - this.x;
+            const dy = this.target.y - this.y;
+            const d = Math.max(1, Math.hypot(dx, dy));
+            const nx = dx / d, ny = dy / d;
+            const side = ((this.duckId | 0) % 2 === 0) ? 1 : -1;
+            const ox = -ny * side * 10;
+            const oy = nx * side * 10;
+            desiredX = this.target.x + ox;
+            desiredY = this.target.y + oy;
+        }
+
+        const ddx = desiredX - this.x;
+        const ddy = desiredY - this.y;
+        const dist = Math.hypot(ddx, ddy);
+
+        // eat check（受冷却/巡游影响）
+        if (this.target) {
+            const eatRange = this.target.isLotus ? 60 : 25;
+            if (dist < eatRange && this._peckCooldown <= 0 && this._forageCooldown <= 0) {
+                this.startPeck(this.target);
+                return;
+            }
+        }
+
+        // desired speed: 提高移动速度，让鸭子游得更快
+        const baseMax = isBinge ? 2.5 : 2.2;  // 从1.9/1.6提升到2.5/2.2
+        const maxSpeed = baseMax + Math.min(0.8, dist * 0.015);  // 增加距离加成
+        const inv = dist > 0.001 ? (1 / dist) : 0;
+        let dvx = ddx * inv * maxSpeed;
+        let dvy = ddy * inv * maxSpeed;
+
+        // small gentle wander (deterministic)
+        const wob = Math.sin(frame * 0.02 + this.duckId) * 0.08;
+        const cw = Math.cos(wob), sw = Math.sin(wob);
+        const rvx = dvx * cw - dvy * sw;
+        const rvy = dvx * sw + dvy * cw;
+        dvx = rvx; dvy = rvy;
+
+        // steering + damping
+        const damping = 0.90;
+        const steer = 0.10;
+        vel.x = vel.x * damping + (dvx - vel.x) * steer;
+        vel.y = vel.y * damping + (dvy - vel.y) * steer;
+
+        // 🟢 [优化] 增强分离逻辑 + 添加跟随/排队行为
+        const separationRadius = 75;  // 分离半径（从65增加到75，让鸭子更早分离）
+        const followRadius = 90;      // 跟随半径（用于排队）
+        const minSeparationDist = 35;  // 最小分离距离（避免重叠，从30增加到35）
+        const criticalSeparationDist = 25;  // 临界距离（小于这个距离强制分离）
+        const baseFollowChance = 0.12;    // 基础跟随概率（形成队伍）
+        
+        // 🟢 [动态跟随] 使用基于时间的跟随概率，让队伍会自然散开
+        // 注意：frame 变量已在第1343行声明，这里直接使用
+        const duckFrameOffset = (this.duckId | 0) % 300;  // 每只鸭子的跟随周期不同
+        // 时间因子会让跟随概率在0.09-0.15之间波动，形成自然的聚散
+        const timeBasedFollowChance = baseFollowChance * (1 + Math.sin((frame + duckFrameOffset) * 0.01) * 0.25);
+        
+        let separationForce = { x: 0, y: 0 };
+        let followForce = { x: 0, y: 0 };
+        let nearbyCount = 0;
+        let nearbyAvgVel = { x: 0, y: 0 };
+        let nearbyAvgPos = { x: 0, y: 0 };
+        
+        for (let i = 0; i < state.ducks.length; i++) {
+            const o = state.ducks[i];
+            if (!o || o === this || !o.onField) continue;
+            const sx = this.x - o.x;
+            const sy = this.y - o.y;
+            const sd = Math.hypot(sx, sy);
+            
+            if (sd > 0 && sd < separationRadius) {
+                // 🟢 [增强分离] 分离：在分离半径内，强制分离
+                const f = (separationRadius - sd) / separationRadius;
+                // 距离越近，分离力越强（非线性增强，临界距离时分离力最强）
+                let strength;
+                if (sd < criticalSeparationDist) {
+                    // 临界距离：极强分离力，确保不会重叠
+                    strength = 0.65;
+                } else if (sd < minSeparationDist) {
+                    // 最小分离距离内：强分离力
+                    strength = 0.50;
+                } else if (sd < minSeparationDist * 1.5) {
+                    // 中等距离：中等分离力
+                    strength = 0.32;
+                } else {
+                    // 较远距离：较弱分离力
+                    strength = 0.20;
+                }
+                separationForce.x += (sx / sd) * f * strength;
+                separationForce.y += (sy / sd) * f * strength;
+            }
+            
+            // 跟随：在跟随半径内，收集附近鸭子的信息（用于排队）
+            if (sd > 0 && sd < followRadius) {
+                nearbyCount++;
+                const oVel = o.velocity || { x: 0, y: 0, speed: 0 };
+                nearbyAvgVel.x += oVel.x;
+                nearbyAvgVel.y += oVel.y;
+                nearbyAvgPos.x += o.x;
+                nearbyAvgPos.y += o.y;
+            }
         }
         
-        let speed = isBinge ? 4.5 : 3.0;
+        // 应用分离力（优先于跟随力）
+        vel.x += separationForce.x;
+        vel.y += separationForce.y;
         
-        if (this.target) {
-            let dist = Math.hypot(this.target.x - this.x, this.target.y - this.y);
-            let eatRange = this.target.isLotus ? 60 : 25; 
-            if (dist < eatRange) { 
-                this.target.isDead = true; 
-                this.energy = 100;
+        // 🟢 [排队行为] 偶尔跟随其他鸭子形成队伍（但会自然散开）
+        if (nearbyCount > 0 && Math.random() < timeBasedFollowChance) {
+            // 计算附近鸭子的平均速度和位置
+            nearbyAvgVel.x /= nearbyCount;
+            nearbyAvgVel.y /= nearbyCount;
+            nearbyAvgPos.x /= nearbyCount;
+            nearbyAvgPos.y /= nearbyCount;
+            
+            // 跟随方向：朝向附近鸭子的平均移动方向
+            const followSpeed = Math.hypot(nearbyAvgVel.x, nearbyAvgVel.y);
+            if (followSpeed > 0.4) {  // 只有当附近鸭子有明显移动时才跟随
+                // 计算跟随力：朝向平均移动方向，但保持一定距离
+                const toAvgPosX = nearbyAvgPos.x - this.x;
+                const toAvgPosY = nearbyAvgPos.y - this.y;
+                const toAvgPosDist = Math.hypot(toAvgPosX, toAvgPosY);
                 
-                // 🟢 [批次12] 应用环境乘子到吃浮萍速度（影响吃浮萍效率）
-                // 🟢 [环境系统] 使用统一的环境倍率计算
-                const duckTypeCfg = CONF.DUCK_TYPES[this.duckType || 'normal'];
-                const effective = computeDuckEffectiveMultipliers(duckTypeCfg, state.env || { timeOfDay: 'day', weather: 'normal', water: 'normal', intensity: 1.0 }, this);
-
-                // 🟢 [批次9] 累计吃到的浮萍数量（用于成长计算）
-                if (!this.target.isLotus || this.diet === 'lotus') {
-                    this.eatenDuckweed++;
-                    // 计算成长：growth = clamp(0, 100, eatenDuckweed * GROWTH_FACTOR)
-                    let growthFactor = CONF.GROWTH_FACTOR || 0.5;
-                    // 🟢 [环境系统] 使用 effective.growth 倍率（已包含环境惩罚）
-                    let growthMultiplier = effective.growth;
-                    this.growth = Math.min(100, Math.max(0, this.eatenDuckweed * growthFactor * growthMultiplier));
-                    
-                    // 🟢 [批次9] ageStage 由 growth 决定
-                    if (this.growth < 40) {
-                        this.ageStage = 'young';
-                    } else if (this.growth <= 80) {
-                        this.ageStage = 'prime';
-                    } else {
-                        this.ageStage = 'old';
-                    }
-                } 
-                
-                // 🌸 天鹅吃荷花 - 只有吃到开花阶段(stage 4)才产钻石！
-                if (this.diet === 'lotus' && this.target.isLotus) {
-                    spawnParticle(this.x, this.y, '#E91E63');
-                    
-                    if (this.target.lotusStage === 4) {
-                        // 🌸 吃到盛开的荷花！获得钻石资格
-                        this.lotusEaten++;
-                        spawnFloatText("💎", this.x, this.y - 30, 28, '#E91E63');
-                        vibrate('medium');
-                    } else {
-                        // 吃到花苞，可惜没开花
-                        spawnFloatText("花苞~", this.x, this.y - 30, 14, '#F48FB1');
-                    }
+                // 理想跟随距离：40-50像素（形成队伍但保持距离）
+                const idealFollowDist = 45;
+                if (toAvgPosDist > idealFollowDist * 1.6) {
+                    // 距离太远，跟随位置（但力度较弱，避免过度聚集）
+                    const followStrength = 0.06;
+                    followForce.x = (toAvgPosX / toAvgPosDist) * followStrength;
+                    followForce.y = (toAvgPosY / toAvgPosDist) * followStrength;
+                } else if (toAvgPosDist < idealFollowDist * 0.6) {
+                    // 距离太近，稍微分离（但力度较弱，保持队伍感）
+                    const avoidStrength = 0.04;
+                    followForce.x = -(toAvgPosX / toAvgPosDist) * avoidStrength;
+                    followForce.y = -(toAvgPosY / toAvgPosDist) * avoidStrength;
+                } else {
+                    // 理想距离，跟随移动方向（形成队伍）
+                    const alignStrength = 0.05;
+                    followForce.x = (nearbyAvgVel.x / followSpeed) * alignStrength;
+                    followForce.y = (nearbyAvgVel.y / followSpeed) * alignStrength;
                 }
                 
-                // 🟢 [切换新逻辑] 移除“变异浮萍 -> 产毒”旧机制
-                
-                this.target = null;
-                // 🟢 [优化吃浮萍] 减少停顿时间，提高吃浮萍效率
-                this.moveTimer = 12 + Math.floor(Math.random() * 12); // 0.2-0.4秒停顿（从0.6-1.4秒减少）
-                this.pauseDuration = this.moveTimer;
-            } 
-            else {
-                // 🟢 [优化吃浮萍] 增加移动速度，提高吃浮萍效率
-                this.angle = Math.atan2(this.target.y - this.y, this.target.x - this.x);
-                const lerpFactor = 0.25; // 缓动系数（从0.15增加到0.25，移动更快）
-                this.x += (this.target.x - this.x) * lerpFactor;
-                this.y += (this.target.y - this.y) * lerpFactor;
+                vel.x += followForce.x;
+                vel.y += followForce.y;
             }
-        } else if (this.targetX !== null && this.targetY !== null) {
-            // 🟢 [鸭子游泳自然化] 向随机目标点缓动移动
-            const dist = Math.hypot(this.targetX - this.x, this.targetY - this.y);
-            if (dist < 5) {
-                // 到达随机目标点，停顿
-                this.moveTimer = 36 + Math.floor(Math.random() * 48);
-                this.pauseDuration = this.moveTimer;
-                this.targetX = null;
-                this.targetY = null;
-            } else {
-                this.angle = Math.atan2(this.targetY - this.y, this.targetX - this.x);
-                const lerpFactor = 0.12; // 缓动系数（比追目标稍慢）
-                this.x += (this.targetX - this.x) * lerpFactor;
-                this.y += (this.targetY - this.y) * lerpFactor;
-            }
-        } else {
-            // 没有目标时的轻微随机移动
-            this.x += Math.cos(this.angle) * (speed * 0.3);
-            this.y += Math.sin(this.angle) * (speed * 0.3);
-            if(Math.random() < 0.05) this.angle += (Math.random() - 0.5) * 0.5;
         }
+
+        // apply
+        this.x += vel.x;
+        this.y += vel.y;
+        
+        // 🟢 [荷叶保护区域] 如果鸭子移动到保护区域内，将其推出
+        if (isInLotusProtectionZone(this.x, this.y, 20)) {
+            // 找到最近的荷叶，计算推开方向
+            let nearestLotus = null;
+            let minDist = Infinity;
+            for (let p of state.plants) {
+                if (!p || p.isDead || !p.isLotus) continue;
+                const dist = Math.hypot(p.x - this.x, p.y - this.y);
+                if (dist < minDist) {
+                    minDist = dist;
+                    nearestLotus = p;
+                }
+            }
+            if (nearestLotus) {
+                // 计算推开方向
+                const dx = this.x - nearestLotus.x;
+                const dy = this.y - nearestLotus.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist > 0.001) {
+                    const pushDist = 35 - dist + 5; // 推出到保护区域外
+                    this.x += (dx / dist) * pushDist;
+                    this.y += (dy / dist) * pushDist;
+                    // 调整速度方向，避免再次进入
+                    vel.x = (dx / dist) * 1.5;
+                    vel.y = (dy / dist) * 1.5;
+                }
+            }
+        }
+
+        // 🟢 [防重叠] 位置更新后再次检查重叠，如果重叠了直接推开
+        const finalMinDist = 32;  // 最终最小距离（确保不会重叠）
+        for (let i = 0; i < state.ducks.length; i++) {
+            const o = state.ducks[i];
+            if (!o || o === this || !o.onField) continue;
+            const dx = this.x - o.x;
+            const dy = this.y - o.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 0 && dist < finalMinDist) {
+                // 如果重叠了，直接推开
+                const pushStrength = (finalMinDist - dist) / finalMinDist;
+                const pushX = (dx / dist) * pushStrength * 2.0;  // 强力推开
+                const pushY = (dy / dist) * pushStrength * 2.0;
+                this.x += pushX;
+                this.y += pushY;
+                // 同时调整角度，避免继续重叠
+                this.angle = Math.atan2(pushY, pushX);
+            }
+        }
+
+        // angle follows velocity smoothly
+        const desiredAngle = Math.atan2(vel.y, vel.x);
+        let ad = desiredAngle - this.angle;
+        while (ad > Math.PI) ad -= Math.PI * 2;
+        while (ad < -Math.PI) ad += Math.PI * 2;
+        this.angle += ad * 0.12;
         
         // 边界检查
         if(this.x < minX) { this.x = minX; this.angle = Math.PI - this.angle; }
         if(this.x > maxX) { this.x = maxX; this.angle = Math.PI - this.angle; }
         if(this.y < minY) { this.y = minY; this.angle = -this.angle; }
         if(this.y > maxY) { this.y = maxY; this.angle = -this.angle; }
-        // 🟢 [出战限制] 只与在水面的其他鸭子碰撞
-        state.ducks.forEach(other => { if (other === this || !other.onField) return; let dx = this.x - other.x, dy = this.y - other.y, d = Math.hypot(dx, dy); if (d < 30 && d > 0) { let force = (30 - d) / 30; this.x += (dx / d) * force * 1.5; this.y += (dy / d) * force * 1.5; } });
+    }
+
+    // ===== Peck flow =====
+    startPeck(plant) {
+        if (!plant || plant.isDead) return false;
+        if (!this.onField) return false;
+        if (!this._peck) this._peck = { active: false, phase: 'idle', timer: 0, progress: 0, plant: null, actionFrames: 16 };
+        if (this._peck.active) return false;
+        if (this._peckCooldown > 0) return false;
+        if (this._forageCooldown > 0) return false;
+
+        const frame = state.frameCount || 0;
+        this._peck.active = true;
+        this._peck.phase = 'pause';
+        this._peck.timer = 7; // ≈120ms @60fps
+        this._peck.progress = 0;
+        this._peck.plant = plant;
+        this._peck.actionFrames = 10; // 🟢 更短、更“轻”
+        this._peck._didMidFx = false;
+
+        // 标记植物进入“啄食预备态”（停顿阶段不动，进入 action 才开始吸附动画）
+        plant._peckActive = true;
+        plant._peckActionStart = null;
+        plant._peckActionDur = this._peck.actionFrames;
+        plant._peckRotSeed = ((this.duckId || 1) % 7) * 0.12 + 0.18; // 🟢 进一步降低旋转幅度
+
+        // 初始嘴点
+        const mp = this._getMouthPoint(0);
+        plant._peckMouthX = mp.x;
+        plant._peckMouthY = mp.y;
+
+        // 目标锁定
+        this.target = plant;
+        this.targetX = plant.x;
+        this.targetY = plant.y;
+        // 🟢 [调优] 明显降低点头频率：一次啄食后至少 ~0.6s 不再啄
+        this._peckCooldown = 36;
+        return true;
+    }
+
+    _updatePeck() {
+        const p = this._peck;
+        if (!p || !p.active) return;
+        const plant = p.plant;
+        const frame = state.frameCount || 0;
+        if (!plant || plant.isDead) {
+            p.active = false;
+            p.phase = 'idle';
+            p.plant = null;
+            p.progress = 0;
+            this.target = null;
+            return;
+        }
+
+        if (p.phase === 'pause') {
+            p.timer--;
+            if (p.timer <= 0) {
+                p.phase = 'action';
+                p.timer = p.actionFrames;
+                plant._peckActionStart = frame;
+                plant._peckActionDur = p.actionFrames;
+            }
+            return;
+        }
+
+        // action phase
+        const total = Math.max(1, p.actionFrames);
+        const age = total - p.timer;
+        const t = Math.max(0, Math.min(1, age / total));
+        p.progress = t;
+
+        // 嘴点随啄动前探
+        const k = Math.sin(t * Math.PI); // 0..1..0
+        const mp = this._getMouthPoint(k);
+        plant._peckMouthX = mp.x;
+        plant._peckMouthY = mp.y;
+
+        // 中途触发轻微泡泡/波纹（一次，且非常克制）
+        if (!p._didMidFx && t > 0.42) {
+            p._didMidFx = true;
+            try {
+                const { spawnBubble, spawnRipple } = require('./effects.js');
+                // 🟢 [调优] 减少强度/数量
+                spawnBubble(mp.x, mp.y, 0.45, 1);
+                // 普通浮萍不额外加 ripple（避免满屏），荷花才给一点点
+                if (plant && plant.isLotus) spawnRipple(this.x, this.y + 25, 0.55);
+            } catch (e) { /* ignore */ }
+        }
+
+        p.timer--;
+        if (p.timer <= 0) {
+            this._finishPeck(plant);
+            p.active = false;
+            p.phase = 'idle';
+            p.plant = null;
+            p.progress = 0;
+            p._didMidFx = false;
+        }
+    }
+
+    _finishPeck(plant) {
+        if (!plant || plant.isDead) return;
+        plant.isDead = true;
+        plant._peckActive = false;
+        plant._peckActionStart = null;
+
+        // 🟢 [探索优化] 记录最近吃过的位置，用于避免重复在同一区域觅食
+        this._lastEatPos = { x: plant.x, y: plant.y };
+        this._lastEatFrame = state.frameCount || 0;
+
+        // 体力恢复
+        this.energy = 100;
+
+        // 环境倍率（用于成长）
+        const duckTypeCfg = CONF.DUCK_TYPES[this.duckType || 'normal'];
+        const effective = computeDuckEffectiveMultipliers(
+            duckTypeCfg,
+            state.env || { timeOfDay: 'day', weather: 'normal', water: 'normal', intensity: 1.0 },
+            this
+        );
+
+        // 成长计数（与旧逻辑保持一致：非荷花 或 天鹅吃荷花 也计入）
+        if (!plant.isLotus || this.diet === 'lotus') {
+            this.eatenDuckweed++;
+            let growthFactor = CONF.GROWTH_FACTOR || 0.5;
+            let growthMultiplier = effective.growth;
+            this.growth = Math.min(100, Math.max(0, this.eatenDuckweed * growthFactor * growthMultiplier));
+            if (this.growth < 40) this.ageStage = 'young';
+            else if (this.growth <= 80) this.ageStage = 'prime';
+            else this.ageStage = 'old';
+        }
+
+        // 荷花奖励（天鹅吃开花才获得钻石资格）
+        if (this.diet === 'lotus' && plant.isLotus) {
+            if (plant.lotusStage === 4) {
+                this.lotusEaten++;
+                spawnFloatText("💎", this.x, this.y - 30, 28, '#E91E63');
+                vibrate('medium');
+            } else {
+                spawnFloatText("花苞~", this.x, this.y - 30, 14, '#F48FB1');
+            }
+        } else {
+            // 普通浮萍：不刷屏（默认不飘字）
+        }
+
+        // 水面特效（对象池）
+        try {
+            const { spawnRipple, spawnBubble, spawnSplash } = require('./effects.js');
+            const k = 1.0;
+            const mp = this._getMouthPoint(k);
+            // 🟢 [调优] 减少强度/数量，避免太夸张
+            if (plant.isLotus) {
+                const strength = 0.85;
+                spawnBubble(mp.x, mp.y, strength, 2);
+                spawnSplash(this.x, this.y + 25, strength, 3);
+                spawnRipple(this.x, this.y + 25, strength);
+            } else {
+                // 普通浮萍：只给一个很小的涟漪 + 1 个泡泡
+                spawnBubble(mp.x, mp.y, 0.45, 1);
+                spawnRipple(this.x, this.y + 25, 0.55);
+            }
+        } catch (e) { /* ignore */ }
+
+        // 吃完短暂停顿（视觉回弹）
+        this.target = null;
+        this.moveTimer = 8;
+        this.pauseDuration = this.moveTimer;
+        // 🟢 [调优] 吃完后“满足巡游”一段时间，显得更自在
+        this._peckCooldown = Math.max(this._peckCooldown || 0, 42);
+        this._forageCooldown = 180; // 3s 主要在水里游来游去
+    }
+
+    _getBob(frame) {
+        const t = (frame || 0);
+        const s = Math.sin(t * (this._bobFreq || 0.06) + (this._bobSeed || 0));
+        const y = s * (this._bobAmp || 3.0);
+        const k = s * 0.010; // 🟢 [调优] 缩放摆动更小
+        // 🟢 再缩小一点“呼吸缩放”，让动作更优雅
+        const k2 = k * 0.45;
+        return { y, sx: 1 + k2, sy: 1 - k2 };
+    }
+
+    _getMouthPoint(peckK = 0) {
+        const frame = state.frameCount || 0;
+        const bob = this._getBob(frame);
+        const dir = (Math.cos(this.angle) > 0) ? 1 : -1;
+        // 🟢 [调优] 前探非常轻
+        const fx = 13 + peckK * 2.4;
+        const fy = -6 - peckK * 0.6;
+        return { x: this.x + dir * fx, y: (this.y + bob.y) + fy };
     }
     
     // 🟢 [前置清理] die() 方法已禁用，鸭子永远不会死亡
@@ -1074,9 +2029,26 @@ class Duck {
         let stageScale = growthStage === 'young' ? 0.96 : (growthStage === 'prime' ? 1.00 : 1.04);
         let stageAlpha = growthStage === 'old' ? 0.88 : 1.0;
         
+        const frame = state.frameCount || 0;
+        const bob = this._getBob(frame);
+        // Peck tween (rotation + offset + squash) - 🟢 增加倾斜度，更像在吃浮萍
+        let peckRot = 0, peckOffX = 0, peckOffY = 0, peckSx = 1, peckSy = 1;
+        if (this._peck && this._peck.active && this._peck.phase === 'action') {
+            const t = this._peck.progress || 0;
+            const k = Math.sin(t * Math.PI);
+            const dir = (Math.cos(this.angle) > 0) ? 1 : -1;
+            // 🟢 [优化] 增加身体倾斜度，让鸭子更像在吃浮萍（从0.05增加到0.12）
+            peckRot = dir * 0.12 * k;  // 倾斜角度增加2.4倍
+            peckOffX = dir * 1.1 * k;
+            peckOffY = -0.6 * k;
+            peckSx = 1 + 0.015 * k;
+            peckSy = 1 - 0.020 * k;
+        }
+
         ctx.save(); 
-        ctx.translate(this.x + swayX, this.y);
-        ctx.scale(stageScale, stageScale);
+        ctx.translate(this.x + swayX + peckOffX, this.y + bob.y + peckOffY);
+        ctx.rotate(peckRot);
+        ctx.scale(stageScale * bob.sx * peckSx, stageScale * bob.sy * peckSy);
         ctx.globalAlpha = stageAlpha;
         if (Math.cos(this.angle) > 0) ctx.scale(-1, 1);
         let sprite = null;
@@ -1111,31 +2083,27 @@ class Duck {
             ctx.fillText("🦆", -10, 5);
         }
         
-        // 🟢 [任务⑯] 身份识别：每只鸭子在头顶显示一个很小的icon或颜色点
+        // 🟢 [天气可感知化] 受环境惩罚时头顶显示状态图标（冷/夜/污染）
         if (this.onField) {
-            ctx.save();
-            ctx.globalAlpha = 1.0; // 恢复透明度
-            ctx.translate(0, -35); // 移到头顶
-            
-            // 使用duckId生成唯一颜色（基于hash）
-            const hash = (this.duckId || this.id || 0) % 360;
-            const hue = hash;
-            ctx.fillStyle = `hsl(${hue}, 70%, 50%)`;
-            ctx.beginPath();
-            ctx.arc(0, 0, 4, 0, Math.PI * 2);
-            ctx.fill();
-            
-            // 或者显示成长阶段图标
-            if (growthStage === 'prime' && IMG.duck_status_prime && IMG.duck_status_prime.complete) {
-                ctx.globalAlpha = 0.8;
-                drawSafe(IMG.duck_status_prime, -8, -8, 16, 16);
-            } else if (growthStage === 'old' && IMG.duck_status_old && IMG.duck_status_old.complete) {
-                ctx.globalAlpha = 0.7;
-                drawSafe(IMG.duck_status_old, -8, -8, 16, 16);
+            const env = state.env || { timeOfDay: state.isNight ? 'night' : 'day', weather: 'normal', water: 'normal', intensity: 1.0 };
+            const cfg = CONF.DUCK_TYPES[this.duckType || 'normal'];
+            const eff = computeDuckEffectiveMultipliers(cfg, env, this);
+
+            let status = null;
+            if (env.water === 'polluted' && eff.income < 0.95 && IMG.duck_status_old && IMG.duck_status_old.complete) status = IMG.icon_polluted || IMG.duck_status_old;
+            if (env.timeOfDay === 'night' && eff.income < 0.92 && IMG.duck_status_night && IMG.duck_status_night.complete) status = IMG.duck_status_night;
+            if (env.weather === 'cold' && eff.eatSpeed < 0.92 && IMG.duck_status_cold && IMG.duck_status_cold.complete) status = IMG.duck_status_cold;
+
+            if (status && status.complete) {
+                ctx.save();
+                const bob = this._getBob ? this._getBob() : { y: 0 };
+                ctx.translate(this.x, this.y + (bob.y || 0) - 46);
+                ctx.globalAlpha = 0.85;
+                drawSafe(status, -9, -9, 18, 18);
+                ctx.restore();
             }
-            ctx.restore();
         }
-        
+
         // 🟢 [批次9] 仅当打开鸭棚弹窗时，在水面鸭上方显示 growth%
         if (this.onField && state.showBarn) {
             ctx.save();
@@ -1156,16 +2124,7 @@ class Duck {
         else if (this.isSick && IMG.duck_sick && IMG.duck_sick.complete) { ctx.save(); let alpha = 0.5 + 0.5 * Math.sin(state.frameCount * 0.2); ctx.globalAlpha = alpha; drawSafe(IMG.duck_sick, -10, -50, 20, 20); ctx.restore(); } 
         else if (this.overeatVal > 0) { ctx.font = "20px Arial"; ctx.fillText("🤢", 0, -45); }
         // 🟢 [资源重构] 移除 Lv 显示，不再显示 male/female/level 标签
-        
-        if (state.emergencyTimer > 0 && state.frameCount % 10 < 5) {
-             ctx.fillStyle = '#00BCD4'; ctx.fillRect(-15, -22, 30, 3);
-        } else { 
-            let barColor = this.energy < 30 ? '#F44336' : (this.energy < 60 ? '#FFC107' : '#4CAF50'); 
-            if (this.isSick) barColor = '#9C27B0'; 
-            if (this.isPanicked) barColor = (state.frameCount % 10 < 5) ? '#F44336' : '#FFF'; 
-            if (this.overeatVal > 0) { barColor = '#9C27B0'; ctx.fillStyle = '#EEE'; ctx.fillRect(-15, -22, 30, 3); ctx.fillStyle = barColor; ctx.fillRect(-15, -22, 30 * (this.overeatVal/120), 3); } 
-            else { ctx.fillStyle = barColor; ctx.fillRect(-15, -22, 30 * (this.energy/100), 3); } 
-        }
+        // 🟢 [移除] 能量条已移除，不再显示
         ctx.restore();
     }
     
@@ -1175,88 +2134,96 @@ class Duck {
         
         ctx.save();
         const frame = state.frameCount || 0;
-        const dx = this.x - this.prevX;
-        const dy = this.y - this.prevY;
-        const speed = Math.hypot(dx, dy);
+        // 🟢 WakeTrailRenderer：根据 trailPoints 绘制一串半透明小波纹（沿时间衰减）
+        const count = this._trailCount || 0;
+        if (!this.trailPoints || count <= 0) { ctx.restore(); return; }
+        const tex = IMG.ripple_soft;
+        const waterY = this.y + 25;
+        const maxAge = 18; // 🟢 [调优] 更短的尾迹（更干净）
+        const len = this.trailPoints.length;
+        const head = this._trailHead || 0;
 
-        // 只在移动时生成/显示水波（速度阈值）
-        if (speed < 0.2) { ctx.restore(); return; }
+        // 🟢 [荷叶保护区域] 使用裁剪区域排除保护区域（基于固定位置）
+        ctx.beginPath();
+        ctx.rect(0, 0, screenWidth, screenHeight);
+        // 定义荷叶保护区域（与isInLotusProtectionZone中的定义一致）
+        const refWidth = 750;
+        const refHeight = 1626;
+        const scaleX = screenWidth / refWidth;
+        const scaleY = screenHeight / refHeight;
+        const lotusZones = [
+            { x: 0, y: 626, w: 200, h: 180 },
+        ];
+        // 为每个荷叶保护区域添加裁剪排除
+        for (let zone of lotusZones) {
+            const scaledX = zone.x * scaleX;
+            const scaledY = zone.y * scaleY;
+            const scaledW = zone.w * scaleX;
+            const scaledH = zone.h * scaleY;
+            ctx.moveTo(scaledX + scaledW, scaledY);
+            ctx.lineTo(scaledX + scaledW, scaledY + scaledH);
+            ctx.lineTo(scaledX, scaledY + scaledH);
+            ctx.lineTo(scaledX, scaledY);
+            ctx.closePath();
+        }
+        ctx.clip();
 
-        // 初始化波纹系统
-        if (!this._ripples) {
-            this._ripples = [];
-        }
-        
-        // 根据速度触发新波纹（每8-16帧生成一次）
-        const speedThreshold = 0.3;
-        if (speed > speedThreshold) {
-            if (!this._lastRippleFrame) this._lastRippleFrame = 0;
-            const framesSinceLastRipple = frame - this._lastRippleFrame;
-            const rippleInterval = 8 + Math.floor((this.duckId % 8)); // 8-16帧间隔
+        // 从新到旧绘制（避免多余排序/分配）
+        // 🟢 [调优] 最多绘制前 6 个点，避免"尾迹太明显"
+        const drawN = Math.min(count, 6);
+        for (let i = 0; i < drawN; i++) {
+            const idx = (head - 1 - i + len) % len;
+            const pt = this.trailPoints[idx];
+            const age = frame - pt.frame;
+            if (age < 0 || age > maxAge) continue;
+            if (pt.speed < 0.35) continue; // 低速不画尾迹
+            const t = age / maxAge;
+            const a = 0.12 * (1 - t);
+            const base = 8 + Math.min(14, pt.speed * 1.7);
+            const size = base * (1 + t * 0.55);
+            const ex = pt.x;
+            const ey = waterY + (pt.y - this.y) * 0.15;
             
-            if (framesSinceLastRipple >= rippleInterval) {
-                // 生成椭圆波纹（不规则椭圆，长轴方向随机）
-                const baseRadiusX = 20 + (this.duckId % 10); // 20-30基础半径X
-                const baseRadiusY = 15 + (this.duckId % 8); // 15-23基础半径Y（更扁）
-                const rotation = (this.duckId % 360) * Math.PI / 180; // 随机旋转角度
-                
-                this._ripples.push({
-                    x: this.x,
-                    y: this.y + 25, // 水面位置
-                    radiusX: baseRadiusX,
-                    radiusY: baseRadiusY,
-                    rotation: rotation,
-                    startFrame: frame,
-                    life: 36 // 0.6秒生命周期
-                });
-                this._lastRippleFrame = frame;
-            }
-        }
-        
-        // 更新和绘制波纹
-        const duckHeight = 50;
-        const y0 = this.y + duckHeight * 0.35;
-        
-        this._ripples = this._ripples.filter(ripple => {
-            const age = frame - ripple.startFrame;
-            if (age > ripple.life) return false; // 移除过期波纹
-            
-            const t = age / ripple.life; // 0..1
-            const alpha = 0.18 * (1 - t);
-            const scale = 1 + t * 0.8; // 波纹扩散
-            
+            // 🟢 [荷叶保护区域] 如果水波位置在保护区域内，跳过
+            if (isInLotusProtectionZone(ex, ey, size * 0.55)) continue;
+
             ctx.save();
-            ctx.translate(ripple.x, y0);
-            ctx.rotate(ripple.rotation); // 应用随机旋转
-            ctx.globalAlpha = alpha;
-            
-            // 绘制椭圆波纹（外圈）
-            ctx.strokeStyle = 'rgba(255,255,255,0.4)';
-            ctx.lineWidth = 1.5;
-            ctx.shadowBlur = 12;
-            ctx.shadowColor = 'rgba(255,255,255,0.2)';
-            
-            ctx.beginPath();
-            ctx.ellipse(0, 0, ripple.radiusX * scale, ripple.radiusY * scale, 0, 0, Math.PI * 2);
-            ctx.stroke();
-            
-            // 内圈（更弱）
-            ctx.globalAlpha = alpha * 0.6;
-            ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.ellipse(0, 0, ripple.radiusX * scale * 0.7, ripple.radiusY * scale * 0.7, 0, 0, Math.PI * 2);
-            ctx.stroke();
-            
+            ctx.globalAlpha = a;
+            if (tex && tex.complete) {
+                drawSafe(tex, ex - size / 2, ey - size / 2, size, size);
+            } else {
+                ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.ellipse(ex, ey, size * 0.55, size * 0.35, 0, 0, Math.PI * 2);
+                ctx.stroke();
+            }
             ctx.restore();
-            return true; // 保留未过期的波纹
-        });
+        }
         
         ctx.restore();
     }
     
     // 🟢 [水面投影] 绘制水面投影效果
     drawWaterShadow() {
+        // 🟢 [荷叶保护区域] 如果投影位置在保护区域内，不绘制
+        const frame = state.frameCount || 0;
+        const time = frame * 0.08 + this.duckId;
+        const bob = this._getBob(frame);
+        const sway = Math.sin(time) * 1.2;
+        this._shadowHist = this._shadowHist || [];
+        this._shadowHist.push({ x: this.x, y: this.y });
+        if (this._shadowHist.length > 4) this._shadowHist.shift();
+        const delayed = this._shadowHist.length >= 3 ? this._shadowHist[this._shadowHist.length - 3] : this._shadowHist[0];
+        const cy = delayed.y + 25 + sway + bob.y * 0.25;
+        const w = (36 + Math.sin(time * 0.9) * 2.5) * (1 + bob.y * 0.0016);
+        const h = (12 + Math.cos(time * 0.7) * 1.2) * (1 - bob.y * 0.0008);
+        
+        // 检查投影中心是否在保护区域内
+        if (isInLotusProtectionZone(delayed.x, cy, Math.max(w, h))) {
+            return; // 投影在保护区域内，不绘制
+        }
+        
         ctx.save();
         
         // 🟢 [批次F] 2️⃣ 鸭子投影重做：不规则椭圆 + 水面主色压暗 10–15% + 边缘完全模糊 + 延迟 1–2 帧
@@ -1267,29 +2234,19 @@ class Duck {
             if (env.weather === 'heat') return { r: 72, g: 130, b: 150 };
             return { r: 52, g: 150, b: 170 }; // normal
         })();
-        const dark = 0.88; // 压暗 12%
+        // 🟢 [贴水感] 投影略更实一点，但依然柔和（避免"飘在水上"）
+        const dark = 0.86; // 压暗 14%
         const sr = Math.floor(base.r * dark);
         const sg = Math.floor(base.g * dark);
         const sb = Math.floor(base.b * dark);
-        const shadowColor = `rgba(${sr},${sg},${sb},0.18)`;
+        const shadowColor = `rgba(${sr},${sg},${sb},0.20)`;
 
-        // 延迟 1–2 帧的位置跟随
-        this._shadowHist = this._shadowHist || [];
-        this._shadowHist.push({ x: this.x, y: this.y });
-        if (this._shadowHist.length > 4) this._shadowHist.shift();
-        const delayed = this._shadowHist.length >= 3 ? this._shadowHist[this._shadowHist.length - 3] : this._shadowHist[0];
-        
         // 不规则椭圆：叠 3 个轻微错位的椭圆（边缘靠 blur 融合）
-        const time = (state.frameCount || 0) * 0.08 + this.duckId;
-        const sway = Math.sin(time) * 1.2;
         const cx = delayed.x;
-        const cy = delayed.y + 25 + sway;
-        const w = 36 + Math.sin(time * 0.9) * 2.5;
-        const h = 12 + Math.cos(time * 0.7) * 1.2;
 
         ctx.globalAlpha = 1;
         ctx.fillStyle = shadowColor;
-        ctx.shadowBlur = 18;
+        ctx.shadowBlur = 20;
         ctx.shadowColor = shadowColor;
 
         ctx.beginPath();
@@ -1297,6 +2254,64 @@ class Duck {
         ctx.ellipse(cx - 2.2, cy + 0.6, w * 0.40, h * 0.44, -0.18, 0, Math.PI * 2);
         ctx.ellipse(cx + 2.6, cy - 0.4, w * 0.38, h * 0.40, 0.22, 0, Math.PI * 2);
         ctx.fill();
+
+        // 🟢 [贴水感] 水面交界处的"自然水花/泡沫边缘"（只在移动时出现，多层同心弧线，贴近鸭身）
+        const vx = (this.velocity && this.velocity.x !== undefined) ? this.velocity.x : (this.x - this.prevX);
+        const vy = (this.velocity && this.velocity.y !== undefined) ? this.velocity.y : (this.y - this.prevY);
+        const sp = Math.hypot(vx, vy);
+        if (sp > 0.15) {
+            // 方向：跟随速度，泡沫在鸭身前缘与侧缘一点点
+            const inv = 1 / Math.max(0.001, sp);
+            const nx = vx * inv;
+            const ny = vy * inv;
+            const px = -ny;
+            const py = nx;
+            
+            // 🟢 [贴近鸭身] 泡沫位置更贴近投影中心（鸭子底部），减少偏移
+            const baseFoamW = (w * 0.48) * (0.9 + Math.min(0.25, sp * 0.08));
+            const baseFoamH = (h * 0.38) * (0.9 + Math.min(0.20, sp * 0.06));
+            // 减少前向偏移，让泡沫更贴近鸭身
+            const fx = cx + nx * 1.5;
+            const fy = cy + ny * 0.3;
+
+            // 🟢 [自然水色] 使用环境色的浅色版本，而不是纯白
+            const foamR = Math.min(255, base.r + 60);
+            const foamG = Math.min(255, base.g + 50);
+            const foamB = Math.min(255, base.b + 40);
+            const foamColor = `rgba(${foamR},${foamG},${foamB},0.75)`;
+            const foamShadowColor = `rgba(${foamR},${foamG},${foamB},0.25)`;
+
+            ctx.save();
+            ctx.strokeStyle = foamColor;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = foamShadowColor;
+
+            // 🟢 [多层泡沫弧线] 绘制2-3圈同心弧，内圈明显，外圈逐渐减淡，更贴近鸭身
+            const foamLayers = [
+                { scale: 1.0, alpha: 0.42, lineW: 2.2, offset: 0 },      // 内圈：最明显，紧贴鸭身
+                { scale: 1.15, alpha: 0.26, lineW: 1.6, offset: 0.8 },  // 中圈：中等，稍微外移
+                { scale: 1.28, alpha: 0.14, lineW: 1.1, offset: 1.6 }   // 外圈：最淡，再外移一点
+            ];
+
+            for (let i = 0; i < foamLayers.length; i++) {
+                const layer = foamLayers[i];
+                ctx.globalAlpha = layer.alpha;
+                ctx.lineWidth = layer.lineW;
+                
+                // 每圈稍微向外偏移（沿速度方向），但偏移量很小，保持贴近
+                const layerX = fx + nx * layer.offset;
+                const layerY = fy + ny * layer.offset * 0.2;
+                const layerW = baseFoamW * layer.scale;
+                const layerH = baseFoamH * layer.scale;
+                
+                ctx.beginPath();
+                // 绘制前缘弧线（鸭身前部），角度范围稍微扩大以更好贴合鸭身轮廓
+                ctx.ellipse(layerX, layerY, layerW, layerH, 0.0, Math.PI * 0.02, Math.PI * 0.98);
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
         
         ctx.restore();
     }
@@ -1305,8 +2320,41 @@ class Duck {
     drawDuckReflection() {
         if (!this.onField) return;
         
+        // 🟢 [荷叶保护区域] 如果倒影位置在保护区域内，不绘制
+        const frame = state.frameCount || 0;
+        const bob = this._getBob(frame);
+        const reflectionY = this.y + 25 + bob.y * 0.22;
+        if (isInLotusProtectionZone(this.x, reflectionY, 25)) {
+            return; // 倒影在保护区域内，不绘制
+        }
+        
         ctx.save();
-        ctx.globalAlpha = 0.12; // 倒影透明度
+        ctx.globalAlpha = 0.12 + Math.abs(bob.y) * 0.004; // bob 时倒影略微更明显
+        
+        // 🟢 [荷叶保护区域] 使用裁剪区域排除保护区域（基于固定位置）
+        ctx.beginPath();
+        ctx.rect(0, 0, screenWidth, screenHeight);
+        // 定义荷叶保护区域（与isInLotusProtectionZone中的定义一致）
+        const refWidth = 750;
+        const refHeight = 1626;
+        const scaleX = screenWidth / refWidth;
+        const scaleY = screenHeight / refHeight;
+        const lotusZones = [
+            { x: 0, y: 626, w: 200, h: 180 },
+        ];
+        // 为每个荷叶保护区域添加裁剪排除
+        for (let zone of lotusZones) {
+            const scaledX = zone.x * scaleX;
+            const scaledY = zone.y * scaleY;
+            const scaledW = zone.w * scaleX;
+            const scaledH = zone.h * scaleY;
+            ctx.moveTo(scaledX + scaledW, scaledY);
+            ctx.lineTo(scaledX + scaledW, scaledY + scaledH);
+            ctx.lineTo(scaledX, scaledY + scaledH);
+            ctx.lineTo(scaledX, scaledY);
+            ctx.closePath();
+        }
+        ctx.clip();
         
         // 获取鸭子sprite
         let sprite = null;
@@ -1323,14 +2371,13 @@ class Duck {
         
         if (sprite && sprite.complete) {
             // 倒影位置：在鸭子下方，y轴翻转
-            const reflectionY = this.y + 25; // 倒影在水面下方
             ctx.translate(this.x, reflectionY);
             ctx.scale(1, -1); // y轴翻转
             if (Math.cos(this.angle) > 0) ctx.scale(-1, 1); // 保持左右方向
             
             // 轻微模糊效果（通过缩放实现）
             ctx.globalAlpha = 0.12;
-            drawSafe(sprite, -25, -25, 50, 50);
+            drawSafe(sprite, -25, -25, 50 * (1 + bob.y * 0.003), 50 * (1 - bob.y * 0.003));
         }
         
         ctx.restore();
@@ -1377,8 +2424,8 @@ class Dog {
     update() {
         // 狗粮费用
         if (state.frameCount % CONF.DOG_FEE_INTERVAL === 0) {
-            if (state.money >= CONF.DOG_FEE) { 
-                state.money -= CONF.DOG_FEE; 
+            const { spend } = require('./economy.js');
+            if (spend(CONF.DOG_FEE, 'dog_fee')) { 
                 this.isPaid = true; 
                 this.state = 'eat'; 
                 this.eatTimer = 60; 
@@ -1607,4 +2654,4 @@ class Particle {
     draw() { ctx.globalAlpha=Math.max(0,this.life); ctx.fillStyle=this.c; ctx.fillRect(this.x,this.y,6,6); ctx.globalAlpha=1; }
 }
 
-module.exports = { state, spawnPlants, spawnParticle, spawnFloatText, showMsg, getEnvMultiplier, computeDuckEffectiveMultipliers, Plant, Duck, Particle, Drifter, Weasel, Dog, FlyItem };
+module.exports = { state, spawnPlants, spawnParticle, spawnFloatText, showMsg, getEnvMultiplier, computeDuckEffectiveMultipliers, Plant, Duck, Particle, Drifter, Weasel, Dog, FlyItem, isInLotusProtectionZone };

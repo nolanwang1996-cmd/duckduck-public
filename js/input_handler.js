@@ -129,32 +129,30 @@ function handleTouchStart(e) {
     const modalManager = require('./ui/modal_manager.js');
     const modal = modalManager.isOpen() ? modalManager.top() : null;
     
-    // 🟢 [大厅重做] 处理大厅点击
-    if (state.screen === 'lobby' || state.scene === 'start') {
+    // 🟢 [状态预判] 当前是否处于鸭棚界面 - 用于后续互斥检查
+    const isBarnActive = (modal && modal.type === 'barn') || 
+                         (state.modal && state.modal.type === 'barn') || 
+                         state.showBarn;
+    
+    // 🟢 [大厅重做] 处理大厅点击 - 只以 screen 为准，避免 scene=start 误路由
+    if (state.screen === 'lobby') {
         const { handleLobbyClick } = require('./screens/lobby_screen.js');
         if (handleLobbyClick(x, y)) {
             return;
         }
     }
     
-    // 🟢 [弹窗系统重构] 处理弹窗交互
-    if (modal) {
-        // 🟢 [需求6] 处理 SupplyModal 点击
-        if (modal.type === 'supply') {
-            const { handleSupplyClick } = require('./ui/supply_modal.js');
-            if (handleSupplyClick(x, y)) {
-                return;
-            }
-        }
-        
-        // 🟢 [指令8.3] 处理关卡选择弹窗点击
-        if (modal.type === 'levelSelect') {
-            const { handleLevelSelectClick } = require('./ui/level_select_modal.js');
-            if (handleLevelSelectClick(x, y)) {
-                return;
-            }
-        }
-        
+    // 🟢 [重写] barn 弹窗交互闭环：打开时只允许 barn 处理点击，禁止穿透
+    if (isBarnActive) {
+        const { handleBarnModalClick } = require('./ui/barn_modal.js');
+        if (handleBarnModalClick(x, y)) return;
+        // 理论上 handleBarnModalClick 永远会吞掉点击；保险起见：
+        return;
+    }
+    
+    // 3. 通用弹窗 (Supply/LevelSelect/Pause/Warehouse)
+    // 🟢 [修复] 只有当鸭棚未打开时才处理这些
+    if (modal && !isBarnActive) {
         // 🟢 [修复] 处理暂停弹窗按钮点击
         if (modal.type === 'pause' || modal.type === 'settings') {
             const { getPausedLayout } = require('./ui_layout.js');
@@ -274,10 +272,10 @@ function handleTouchStart(e) {
             return;
         }
         
-        // 🟢 [修复] 处理仓库弹窗（必须在通用关闭处理之前）
         if (modal.type === 'warehouse') {
             const { getWarehouseLayout } = require('./ui_layout.js');
             const warehouse = getWarehouseLayout();
+            const popup = warehouse.popup;
             // 🟢 [指令9.2] Tab切换
             const currentTab = state.warehouseTab || 'inventory';
             const tabY = popup.py + 60;
@@ -419,7 +417,6 @@ function handleTouchStart(e) {
             }
             
             // 🟢 [修复] 点击外部区域或关闭按钮关闭弹窗
-            const popup = warehouse.popup;
             const closeRect = popup.closeRect;
             if (checkBtn(x, y, closeRect.x, closeRect.y, closeRect.w, closeRect.h) || 
                 (x < popup.px || x > popup.px + popup.w || y < popup.py || y > popup.py + popup.h)) {
@@ -430,8 +427,8 @@ function handleTouchStart(e) {
             return;
         }
         
-        // 通用关闭按钮和遮罩处理（排除已特殊处理的弹窗）
-        if (modal.type !== 'warehouse') {
+        // 通用遮罩关闭
+        if (modal.type !== 'levelWin') {
             const { screenWidth, screenHeight } = require('./env.js');
             const modalW = screenWidth * 0.9;
             const modalH = screenHeight * 0.72;
@@ -457,8 +454,9 @@ function handleTouchStart(e) {
         }
     }
     
-    // 🟢 [任务⑨] 处理levelWin弹窗按钮
-    if (modalManager.isOpen('levelWin') || state.showLevelUp) {
+    // 4. LevelWin 弹窗 (最底层的潜在危险)
+    // 🟢 [修复] 增加严格互斥锁
+    if (!isBarnActive && (modalManager.isOpen('levelWin') || state.showLevelUp)) {
         const levelUp = getLevelUpLayout();
         const continueBtn = levelUp.continueButton;
         
@@ -470,6 +468,8 @@ function handleTouchStart(e) {
             const currentLevel = modal?.payload?.level ?? state.levelIndex ?? 0;
             
             if (state.isLevelClear || modal?.type === 'levelWin') {
+                // ✅ [战术成就系统] 清理解锁标记
+                state._justUnlockedTacticAchievement = null;
                 // 下一关
                 const nextIndex = currentLevel + 1;
                 modalManager.pop();
@@ -496,6 +496,8 @@ function handleTouchStart(e) {
             const { enterLevel } = require('./logic.js');
             const currentLevel = modal?.payload?.level ?? state.levelIndex ?? 0;
             modalManager.pop();
+            // ✅ [战术成就系统] 清理解锁标记
+            state._justUnlockedTacticAchievement = null;
             enterLevel(currentLevel, false); // 重试：不保留资产
             return;
         }
@@ -509,13 +511,30 @@ function handleTouchStart(e) {
         };
         if ((state.isLevelClear || modal?.type === 'levelWin') && 
             checkBtn(x, y, lobbyBtn.x, lobbyBtn.y, lobbyBtn.w, lobbyBtn.h)) {
+            // ✅ [战术成就系统] 清理解锁标记
+            state._justUnlockedTacticAchievement = null;
             AUDIO.play('btn');
             modalManager.pop();
             const { gotoScreen } = require('./screen_router.js');
             gotoScreen('lobby');
             return;
         }
-        
+
+        // 🟢 防卡死兜底：如果弹窗在但点不到按钮（不同机型/缩放），允许点遮罩关闭并提示
+        // 注意：这不会影响“正常流程”，只用于避免“什么都点不了”的极端情况
+        try {
+            const { screenWidth, screenHeight } = require('./env.js');
+            const modalW = screenWidth * 0.9;
+            const modalH = screenHeight * 0.72;
+            const modalX = (screenWidth - modalW) / 2;
+            const modalY = (screenHeight - modalH) / 2;
+            const isOnMask = (x < modalX || x > modalX + modalW || y < modalY || y > modalY + modalH);
+            if (isOnMask) {
+                showMsg("⚠️ 请点击【下一关】按钮继续");
+                // 不关闭，只提示（避免误关）
+            }
+        } catch (e) {}
+
         return;
     }
     
@@ -551,7 +570,13 @@ function handleTouchStart(e) {
     }
 
     if (state.scene === 'playing' || state.scene === 'start') {
-        let isPopupOpen = state.showRank || state.showGuide || state.showWarehouse || state.showLivestock || state.showSupply || state.showBag || state.showDogMenu || state.showBarn || state.showDuckTypeSelect;
+        // 🟢 旧弹窗系统兼容：这里只处理 legacy 弹窗
+        // 🛑 [修复] 确保鸭棚逻辑不会被这里干扰：如果鸭棚已打开，直接返回
+        if ((modal && modal.type === 'barn') || (state.modal && state.modal.type === 'barn') || state.showBarn) {
+            return;
+        }
+        // 注意：`duckTypeSelect`/`barn` 已有专用交互分支（且 barn 主要走 ModalManager），不要在这里提前 return 吞掉点击。
+        let isPopupOpen = state.showRank || state.showGuide || state.showWarehouse || state.showLivestock || state.showSupply || state.showBag || state.showDogMenu;
         if (isPopupOpen) {
             let popupType = 'bag';
             if (state.showGuide) popupType = 'guide';
@@ -561,8 +586,6 @@ function handleTouchStart(e) {
             else if (state.showSupply) popupType = 'shop';
             else if (state.showBag) popupType = 'bag';
             else if (state.showLivestock) popupType = 'livestock';
-            else if (state.showBarn) popupType = 'barn';
-            else if (state.showDuckTypeSelect) popupType = 'duckTypeSelect';
             
             const popup = getPopupLayout(popupType);
             let px = popup.px; let py = popup.py; let w = popup.w; let h = popup.h;
@@ -681,7 +704,8 @@ function handleTouchStart(e) {
             const closeRect = popup.closeRect;
             if (checkBtn(x, y, closeRect.x, closeRect.y, closeRect.w, closeRect.h) || (x < px || x > px + w || y < py || y > py + h)) {
                 state.showRank = false; state.showGuide = false;
-                state.showWarehouse = false; state.showLivestock = false; state.showSupply = false; state.showBag = false; state.showDogMenu = false; state.showBarn = false;
+                state.showWarehouse = false; state.showLivestock = false; state.showSupply = false; state.showBag = false; state.showDogMenu = false;
+                // 🛑 [修复] 不再在这里设置 state.showBarn = false，因为鸭棚已经由 ModalManager 管理
                 state.selectedBagId = null; 
                 AUDIO.play('btn');
                 return;
@@ -1087,7 +1111,16 @@ function handleTouchStart(e) {
         return; 
     }
   
-    if (state.scene === 'playing') {
+    // 5. 游戏内交互
+    if (state.scene === 'playing' && !modal && !isBarnActive) {
+        // 🟢 [修复] 如果有其他弹窗打开，直接返回，防止点击穿透
+        // ✅ 注意：不要在这里 return 掉 showDuckTypeSelect（否则买鸭弹窗点击永远不生效）
+        // 检查所有 show* 状态
+        if (state.showRank || state.showGuide || 
+            state.showWarehouse || state.showLivestock || state.showSupply || state.showBag || state.showDogMenu) {
+            return;
+        }
+        
         // 🟢 [批次23] 图鉴和任务按钮点击
         const { getRightIconLayout } = require('./ui_layout.js');
         // 🟢 [弹窗系统重构] 使用 Modal Manager（已在函数顶部声明）
@@ -1104,7 +1137,14 @@ function handleTouchStart(e) {
         };
         
         if (icons.barn && checkBtn(x, y, icons.barn.x, icons.barn.y, icons.barn.w, icons.barn.h)) {
-            modalManager.push('barn', { page: 0 });
+            // 🛑 [修复] 打开鸭棚时，确保关闭 levelWin modal，防止重叠
+            if (modalManager.isOpen('levelWin')) {
+                modalManager.pop();
+            }
+            // 🛑 [修复] 清理 levelWin 相关状态，防止残留
+            state.showLevelUp = false;
+            state.isLevelClear = false;
+            modalManager.push('barn', { pageField: 0, pageBarn: 0 });
             tapFx('right_barn');
             return;
         }
@@ -1377,11 +1417,17 @@ function handleTouchStart(e) {
             let btnX = popup.px + 20;
             let btnY = popup.py + 280;
             
-            // +100 金币
+            // 🟢 [修复套利] 调试按钮：+100 金币（仅DEBUG模式）
             if (checkBtn(x, y, btnX, btnY, btnW, btnH)) {
-                state.money += 100;
-                showMsg("+100 金币");
-                AUDIO.play('coin');
+                // 只在DEBUG模式下允许调试加钱
+                if (CONF.DEBUG || state.showDebug) {
+                    const { earn } = require('./economy.js');
+                    earn(100, 'debug_add_money', null, false); // 调试加钱不计入关卡收入
+                    showMsg("+100 金币（调试）");
+                    AUDIO.play('coin');
+                } else {
+                    showMsg("调试功能已禁用");
+                }
                 return;
             }
             btnX += btnW + btnGap;
@@ -1433,13 +1479,82 @@ function handleTouchStart(e) {
             }
         }
         
-        // 🟢 [兼容] 兼容旧的 state.showWarehouse 方式（如果ModalManager没有管理）
-        // 注意：现在仓库弹窗已完全由 ModalManager 管理，此代码保留仅为兼容
+        // 🟢 [兼容] 兼容旧的 state.showWarehouse 开关：自动迁移到 ModalManager（否则会导致点击事件被吞掉，无法关闭）
         if (state.showWarehouse && (!modal || modal.type !== 'warehouse')) {
-            // 不再处理，因为仓库弹窗现在由 ModalManager 统一管理
-            return; 
+            modalManager.open('warehouse');
+            return;
         }
         if (state.showLivestock) return;
+        
+        // ✅ [战术卡牌买鸭系统] 优先处理战术卡面板点击
+        if (state.shopUI && state.shopUI.open) {
+            const hit = hitTestShop(x, y);
+            if (hit) {
+                if (hit.type === 'close') {
+                    state.shopUI.open = false;
+                    state.isPausedByUI = false;
+                    AUDIO.play('btn');
+                    return;
+                }
+                if (hit.type === 'back' && state.shopUI.step === 'ducks') {
+                    state.shopUI.step = 'tactics';
+                    state.shopUI.selectedTacticId = null;
+                    AUDIO.play('btn');
+                    return;
+                }
+                if (hit.type === 'tactic' && state.shopUI.step === 'tactics') {
+                    state.shopUI.selectedTacticId = hit.id;
+                    state.shopUI.step = 'ducks';
+                    // ✅ [战术统计系统] 记录当前战术
+                    if (!state.tacticStats) {
+                        state.tacticStats = {
+                            selected: null,
+                            main: null,
+                            used: {},
+                            lastSwitchAt: 0
+                        };
+                    }
+                    state.tacticStats.selected = hit.id;
+                    if (!state.tacticStats.used[hit.id]) {
+                        state.tacticStats.used[hit.id] = {
+                            income: 0,
+                            expense: 0,
+                            actions: 0
+                        };
+                    }
+                    state.tacticStats.lastSwitchAt = state.time || Date.now();
+                    AUDIO.play('btn');
+                    return;
+                }
+                if (hit.type === 'buy' && state.shopUI.step === 'ducks') {
+                    const { getDuckPrice, buyDuck } = require('./logic.js');
+                    const duckId = hit.duckId;
+                    const duckConfig = CONF.DUCK_TYPES[duckId];
+                    if (duckConfig) {
+                        const price = getDuckPrice(duckId, duckConfig);
+                        if (state.money >= price) {
+                            if (buyDuck(duckId)) {
+                                // ✅ [购买成功提示] 记录成功购买，在弹窗内显示提示
+                                state._lastBuySuccess = {
+                                    duckId: duckId,
+                                    timestamp: state.frameCount || 0
+                                };
+                                AUDIO.play('buy');
+                            } else {
+                                AUDIO.play('error');
+                            }
+                            // 购买后保持弹窗不关，让玩家可连买
+                        } else {
+                            AUDIO.play('error');
+                            // TODO: 显示"钱不够"提示
+                        }
+                    }
+                    return;
+                }
+            }
+            // ✅ 弹窗打开时吞掉底层点击
+            return;
+        }
         
         // 🟢 [批次10] 鸭子类型选择弹窗交互
         if (state.showDuckTypeSelect) {
@@ -1460,6 +1575,7 @@ function handleTouchStart(e) {
             };
             if (checkBtn(x, y, closeRect.x, closeRect.y, closeRect.w, closeRect.h)) {
                 state.showDuckTypeSelect = false;
+                state.isPausedByUI = false; // ✅ 关闭弹窗时恢复时间流逝
                 AUDIO.play('btn');
                 return;
             }
@@ -1467,12 +1583,23 @@ function handleTouchStart(e) {
             // 点击遮罩关闭（点击弹窗外部）
             if (x < popup.px || x > popup.px + popup.w || y < popup.py || y > popup.py + popup.h) {
                 state.showDuckTypeSelect = false;
+                state.isPausedByUI = false; // ✅ 关闭弹窗时恢复时间流逝
+                state.isPausedByUI = false; // ✅ 关闭弹窗时恢复时间流逝
+                AUDIO.play('btn');
+                return;
+            }
+            
+            // ✅ [推荐鸭] 点击"查看全部鸭子"按钮
+            if (state._showAllDucksBtn && checkBtn(x, y, state._showAllDucksBtn.x, state._showAllDucksBtn.y, state._showAllDucksBtn.w, state._showAllDucksBtn.h)) {
+                state.showAllDucksInShop = true;
+                state.duckTypePage = 0; // 重置到第一页
                 AUDIO.play('btn');
                 return;
             }
             
             // 🟢 [批次3] 可购买鸭子列表：只按 ducks.json unlock 判断
-            const availableTypes = Object.keys(CONF.DUCK_TYPES || {})
+            const allTypes = Object.keys(CONF.DUCK_TYPES || {});
+            let availableTypes = allTypes
                 .filter(typeId => isDuckUnlocked(typeId, state, CONF.DUCK_TYPES))
                 .sort((a, b) => {
                     const ua = CONF.DUCK_TYPES[a]?.unlock || {};
@@ -1485,10 +1612,19 @@ function handleTouchStart(e) {
                     if (va !== vb) return va - vb;
                     return String(a).localeCompare(String(b));
                 });
+            
+            // ✅ [推荐鸭过滤] 如果关卡配置了推荐鸭，且未显示全部，则只显示推荐鸭
+            const levelConf = state.levelConfig;
+            const showAllDucks = state.showAllDucksInShop || false;
+            if (levelConf && Array.isArray(levelConf.duckShopRecommend) && levelConf.duckShopRecommend.length > 0 && !showAllDucks) {
+                availableTypes = availableTypes.filter(typeId => 
+                    levelConf.duckShopRecommend.includes(typeId)
+                );
+            }
 
             // 分页
             if (!Number.isFinite(state.duckTypePage)) state.duckTypePage = 0;
-            const perPage = layout.perPage || 6;
+            const perPage = layout.perPage || 9;
             const totalPages = Math.max(1, Math.ceil(availableTypes.length / perPage));
             state.duckTypePage = Math.max(0, Math.min(totalPages - 1, state.duckTypePage));
 
@@ -1506,308 +1642,82 @@ function handleTouchStart(e) {
                 }
             }
 
-            const start = state.duckTypePage * perPage;
-            const pageTypes = availableTypes.slice(start, start + perPage);
-
-            pageTypes.forEach((type, idx) => {
-                let btnY = layout.startY + idx * (layout.btnH + layout.btnGap);
-                if (checkBtn(x, y, popup.px + 20, btnY, layout.btnW, layout.btnH)) {
-                    // 购买指定类型的鸭子
-                    let cost = Number(state.duckPrice ?? CONF.DUCK_COST);
-                    if (!Number.isFinite(cost) || cost <= 0) cost = Number(CONF.DUCK_COST) || 5;
-                    
-                    if (state.money >= cost) {
-                        state.money -= cost;
-                        const { Duck } = require('./model.js');
-                        let newDuck = new Duck(null, { type: type });
+            // 🟢 [宫格布局] 点击卡片检测
+            if (state._duckTypeCards && state._duckTypeCards.length > 0) {
+                for (let card of state._duckTypeCards) {
+                    if (checkBtn(x, y, card.rect.x, card.rect.y, card.rect.w, card.rect.h)) {
+                        // 🟢 [价格系统] 使用动态价格计算
+                        const { getDuckPrice } = require('./logic.js');
+                        const typeConfig = CONF.DUCK_TYPES[card.type];
+                        let cost = getDuckPrice(card.type, typeConfig);
+                        if (!Number.isFinite(cost) || cost <= 0) cost = Number(CONF.DUCK_COST) || 5;
                         
-                        // 🟢 [鸭子资产持久化] 设置唯一ID并加入资产池
-                        if (!newDuck.id) {
-                            newDuck.id = Date.now() + Math.random() * 1000; // 唯一ID
-                        }
-                        newDuck.buyPrice = cost;
-                        
-                        // 初始化资产池（如果不存在）
-                        if (!state.ownedDucks) state.ownedDucks = [];
-                        if (!state.fieldDuckIds) state.fieldDuckIds = [];
-                        
-                        // 将鸭子加入资产池
-                        state.ownedDucks.push({
-                            id: newDuck.id,
-                            duckType: type,
-                            buyPrice: cost,
-                            growth: 0,
-                            ageStage: 'young'
-                        });
-                        
-                        // 若水面未满，自动上场；否则进鸭棚
-                        const maxField = (state.maxActiveDucks || CONF.MAX_FIELD_DUCKS || 10);
-                        const onFieldCount = state.ducks.filter(d => d && d.onField).length;
-                        
-                        if (onFieldCount < maxField) {
-                            newDuck.onField = true;
-                            // 加入上场列表
-                            if (!state.fieldDuckIds.includes(newDuck.id)) {
-                                state.fieldDuckIds.push(newDuck.id);
+                        const { spend } = require('./economy.js');
+                        if (spend(cost, `buy_duck_card_${card.type}`)) {
+                            const { Duck } = require('./model.js');
+                            let newDuck = new Duck(null, { type: card.type });
+                            
+                            // 🟢 [鸭子资产持久化] 设置唯一ID并加入资产池
+                            if (!newDuck.id) {
+                                newDuck.id = Date.now() + Math.random() * 1000; // 唯一ID
                             }
-                            const name = CONF.DUCK_TYPES[type]?.name || type;
-                            showMsg(`🦆 解锁出战：${name}`);
+                            newDuck.buyPrice = cost;
+                            // 🟢 [修复套利] 记录买入时间和卖出冷却
+                            const runTime = state.runTime || (state.frameCount || 0) / 60; // 秒
+                            newDuck.boughtAt = runTime;
+                            newDuck.lastSellAllowedAt = runTime + 6; // 6秒卖出冷却（防秒卖套利）
+                            
+                            // 初始化资产池（如果不存在）
+                            if (!state.ownedDucks) state.ownedDucks = [];
+                            if (!state.fieldDuckIds) state.fieldDuckIds = [];
+                            
+                            // 将鸭子加入资产池
+                            state.ownedDucks.push({
+                                id: newDuck.id,
+                                duckType: card.type,
+                                buyPrice: cost,
+                                growth: 0,
+                                ageStage: 'young'
+                            });
+                            
+                            // 若水面未满，自动上场；否则进鸭棚
+                            const maxField = (state.maxActiveDucks || CONF.MAX_FIELD_DUCKS || 10);
+                            const onFieldCount = state.ducks.filter(d => d && d.onField).length;
+                            
+                            if (onFieldCount < maxField) {
+                                newDuck.onField = true;
+                                // 加入上场列表
+                                if (!state.fieldDuckIds.includes(newDuck.id)) {
+                                    state.fieldDuckIds.push(newDuck.id);
+                                }
+                                const name = CONF.DUCK_TYPES[card.type]?.name || card.type;
+                                showMsg(`🦆 解锁出战：${name}`);
+                            } else {
+                                newDuck.onField = false;
+                                const name = CONF.DUCK_TYPES[card.type]?.name || card.type;
+                                showMsg(`🦆 已购入：${name}（水面已满，进鸭棚）`);
+                            }
+                            
+                            state.ducks.push(newDuck);
+                            state.showDuckTypeSelect = false;
+                            state.isPausedByUI = false; // ✅ 关闭弹窗时恢复时间流逝
+                            AUDIO.checkBGM(state);
+                            spawnFloatText(`-${cost.toFixed(2)}`, popup.px + popup.w/2, popup.py + popup.h/2, 24, '#F44336');
+                            saveGame();
+                            return;
                         } else {
-                            newDuck.onField = false;
-                            const name = CONF.DUCK_TYPES[type]?.name || type;
-                            showMsg(`🦆 已购入：${name}（水面已满，进鸭棚）`);
+                            showMsg("💰 资金不足");
+                            AUDIO.play('btn');
+                            return;
                         }
-                        
-                        state.ducks.push(newDuck);
-                        state.showDuckTypeSelect = false;
-                        AUDIO.checkBGM(state);
-                        spawnFloatText(`-${cost.toFixed(2)}`, popup.px + popup.w/2, popup.py + popup.h/2, 24, '#F44336');
-                        saveGame();
-                    } else {
-                        showMsg("💰 资金不足，无法购买");
                     }
-                    return;
                 }
-            });
+                return;
+            }
             return;
         }
         
-        // 🟢 [批次7] 鸭棚弹窗交互
-        // 🟢 [修复] 优先检查ModalManager，确保关闭功能正常（modalManager已在函数顶部声明）
-        const modal = modalManager.top();
-        if ((modal && modal.type === 'barn') || state.showBarn) {
-            const { getBarnPopupLayout } = require('./ui_layout.js');
-            const { moveDuckToField, moveDuckToBarn, sellDuck, upgradeBarn } = require('./logic.js');
-            const layout = getBarnPopupLayout();
-            const popup = layout.popup;
-            
-            // 🟢 [修复] 优先检查关闭按钮（必须在其他检查之前）
-            const closeRect = popup.closeRect;
-            if (checkBtn(x, y, closeRect.x, closeRect.y, closeRect.w, closeRect.h)) {
-                modalManager.pop();
-                AUDIO.play('btn');
-                return;
-            }
-            
-            // 🟢 [修复] 点击外部区域关闭（但排除弹窗内部的其他元素）
-            // 只在点击遮罩层时关闭，不拦截弹窗内的点击
-            if (x < popup.px || x > popup.px + popup.w || y < popup.py || y > popup.py + popup.h) {
-                modalManager.pop();
-                AUDIO.play('btn');
-                return;
-            }
-
-            // 🟢 [批次E] Tab：管理 / 扩建
-            if (!state.barnTab) state.barnTab = 'manage';
-            const tapFx = (key) => {
-                state.btnScales = state.btnScales || {};
-                state.btnScales[key] = 0.98;
-                setTimeout(() => {
-                    if (state.btnScales) state.btnScales[key] = 1;
-                }, 90);
-                AUDIO.play('btn');
-            };
-            const tabY = popup.py + 44;
-            const tabH = 34;
-            const tabW = (popup.w - 60) / 2;
-            const tabX1 = popup.px + 20;
-            const tabX2 = tabX1 + tabW + 20;
-            if (checkBtn(x, y, tabX1, tabY, tabW, tabH)) { tapFx('tab_barn_manage'); state.barnTab = 'manage'; return; }
-            if (checkBtn(x, y, tabX2, tabY, tabW, tabH)) { tapFx('tab_barn_upgrade'); state.barnTab = 'upgrade'; return; }
-            
-            // 🟢 [任务⑯] 排序/筛选按钮点击处理
-            if (state.barnTab === 'manage') {
-                const filterY = tabY + tabH + 12;
-                const btnW = 70;
-                const btnH = 28;
-                const btnGap = 8;
-                let filterX = popup.px + 20;
-                
-                // 排序按钮
-                const sortOptions = [
-                    { key: 'value', text: '价值' },
-                    { key: 'growth', text: '成长' },
-                    { key: 'type', text: '类型' }
-                ];
-                sortOptions.forEach((opt, i) => {
-                    const btnX = filterX + i * (btnW + btnGap);
-                    if (checkBtn(x, y, btnX, filterY, btnW, btnH)) {
-                        state.barnSort = opt.key;
-                        state.barnPage = 0; // 重置到第一页
-                        AUDIO.play('btn');
-                        return;
-                    }
-                });
-                
-                // 筛选按钮
-                const filterY2 = filterY + btnH + 10;
-                let filterX2 = popup.px + 20;
-                const filterOptions = [
-                    { key: 'all', text: '全部' },
-                    { key: 'prime', text: '黄金' },
-                    { key: 'young', text: '幼鸭' },
-                    { key: 'old', text: '老鸭' }
-                ];
-                filterOptions.forEach((opt, i) => {
-                    const btnX = filterX2 + i * (btnW + btnGap);
-                    if (checkBtn(x, y, btnX, filterY2, btnW, btnH)) {
-                        state.barnFilter = opt.key;
-                        state.barnPage = 0; // 重置到第一页
-                        AUDIO.play('btn');
-                        return;
-                    }
-                });
-            }
-
-            // 扩建 Tab：仅处理升级按钮
-            if (state.barnTab === 'upgrade') {
-                const btn = { x: popup.px + popup.w / 2 - 90, y: popup.py + popup.h - 78, w: 180, h: 48 };
-                if (checkBtn(x, y, btn.x, btn.y, btn.w, btn.h)) {
-                    upgradeBarn();
-                    AUDIO.play('coin');
-                }
-                return;
-            }
-            
-            // 🟢 [批次22] 一键配队按钮
-            const autoBtn = { x: popup.px + 20, y: popup.py + 90, w: 120, h: 35 };
-            if (checkBtn(x, y, autoBtn.x, autoBtn.y, autoBtn.w, autoBtn.h)) {
-                const { autoTeamSetup } = require('./logic.js');
-                if (autoTeamSetup()) {
-                    AUDIO.play('btn');
-                }
-                return;
-            }
-            
-            // 分页按钮
-            if (checkBtn(x, y, layout.prevButton.x, layout.prevButton.y, layout.prevButton.w, layout.prevButton.h)) {
-                if (state.barnPage > 0) {
-                    state.barnPage--;
-                    AUDIO.play('btn');
-                }
-                return;
-            }
-            if (checkBtn(x, y, layout.nextButton.x, layout.nextButton.y, layout.nextButton.w, layout.nextButton.h)) {
-                let fieldDucks = state.ducks.filter(d => d && d.onField);
-                let barnDucks = state.ducks.filter(d => d && !d.onField);
-                let totalItems = fieldDucks.length + barnDucks.length;
-                let totalPages = Math.ceil(totalItems / layout.pageSize);
-                if (state.barnPage < totalPages - 1) {
-                    state.barnPage++;
-                    AUDIO.play('btn');
-                }
-                return;
-            }
-            
-            // 🟢 [性能优化] 处理列表项点击（只处理当前页显示的鸭子）
-            let fieldDucks = (state.ducks || []).filter(d => d && d.onField === true);
-            let barnDucks = (state.ducks || []).filter(d => d && d.onField !== true);
-            let startIdx = state.barnPage * layout.pageSize;
-            let endIdx = startIdx + layout.pageSize;
-            
-            // 🟢 [修复] 统一坐标计算，与render.js保持一致（使用已声明的tabY和tabH）
-            const filterY = tabY + tabH + 12;
-            const btnH = 28;
-            const filterY2 = filterY + btnH + 10;
-            const titleY = filterY2 + btnH + 12;
-            const currentY = titleY + 25; // 与render.js保持一致
-            
-            // 🟢 [修复] 计算当前页实际显示的水面鸭和棚内鸭
-            let visibleFieldDucks = fieldDucks.slice(startIdx, Math.min(startIdx + layout.pageSize, fieldDucks.length));
-            let visibleFieldDuckRows = Math.ceil(visibleFieldDucks.length / 2);
-            let fieldDisplayHeight = visibleFieldDuckRows * (layout.itemH + layout.itemGap);
-            let separatorY = currentY + fieldDisplayHeight + 10;
-            let barnStartY = separatorY + 35;
-            
-            // 计算当前页应该显示的棚内鸭
-            let fieldDuckCount = fieldDucks.length;
-            let barnStartIdx = Math.max(0, startIdx - fieldDuckCount);
-            let barnEndIdx = Math.max(0, endIdx - fieldDuckCount);
-            let visibleBarnDucks = [];
-            if (barnStartIdx < barnDucks.length && barnEndIdx > 0) {
-                visibleBarnDucks = barnDucks.slice(barnStartIdx, Math.min(barnEndIdx, barnDucks.length));
-            }
-            
-            // 🟢 [修复] 处理水面鸭点击（使用与render.js一致的坐标计算）
-            visibleFieldDucks.forEach((duck, idx) => {
-                if (!duck) return;
-                
-                let row = Math.floor(idx / 2);
-                let col = idx % 2;
-                let itemX = popup.px + 20 + col * (layout.itemW / 2 + 10);
-                let itemY = currentY + row * (layout.itemH + layout.itemGap); // 🟢 [修复] 使用currentY而不是layout.startY
-                let itemW = layout.itemW / 2 - 10;
-                
-                // 找到鸭子在 state.ducks 中的索引
-                let duckId = state.ducks.indexOf(duck);
-                if (duckId === -1) return;
-                
-                // 🟢 [修复] 水面鸭：检查【收回】按钮（使用与render.js一致的坐标）
-                let recallBtnX = itemX + itemW - layout.btnW - 8;
-                let recallBtnY = itemY + layout.itemH - layout.btnH - 8;
-                if (checkBtn(x, y, recallBtnX, recallBtnY, layout.btnW, layout.btnH)) {
-                    if (moveDuckToBarn(duckId)) {
-                        showMsg("已收回鸭棚");
-                        AUDIO.play('btn');
-                        return;
-                    }
-                }
-            });
-            
-            // 🟢 [修复] 处理棚内鸭点击（使用与render.js一致的坐标计算）
-            visibleBarnDucks.forEach((duck, idx) => {
-                if (!duck) return;
-                
-                let row = Math.floor(idx / 2);
-                let col = idx % 2;
-                let itemX = popup.px + 20 + col * (layout.itemW / 2 + 10);
-                let itemY = barnStartY + row * (layout.itemH + layout.itemGap);
-                let itemW = layout.itemW / 2 - 10;
-                
-                // 找到鸭子在 state.ducks 中的索引
-                let duckId = state.ducks.indexOf(duck);
-                if (duckId === -1) return;
-                
-                // 🟢 [修复] 棚内鸭：检查【上场】和【出售】按钮（使用与render.js一致的坐标）
-                let btnY = itemY + layout.itemH - layout.btnH - 8;
-                let deployBtnX = itemX + 8;
-                let sellBtnX = itemX + itemW - layout.btnW - 8;
-                
-                // 【上场】按钮
-                if (checkBtn(x, y, deployBtnX, btnY, layout.btnW, layout.btnH)) {
-                    if (moveDuckToField(duckId)) {
-                        showMsg("已上场");
-                        AUDIO.play('btn');
-                    } else {
-                        showMsg("水面已满");
-                        AUDIO.play('btn');
-                    }
-                    return;
-                }
-                
-                // 【出售】按钮
-                if (checkBtn(x, y, sellBtnX, btnY, layout.btnW, layout.btnH)) {
-                    wx.showModal({
-                        title: '确认出售',
-                        content: `确定要出售这只鸭子吗？`,
-                        confirmText: '出售',
-                        cancelText: '取消',
-                        confirmColor: '#F44336',
-                        success: (res) => {
-                            if (res.confirm) {
-                                if (sellDuck(duckId)) {
-                                    showMsg("出售成功");
-                                    AUDIO.play('coin');
-                                }
-                            }
-                        }
-                    });
-                    return;
-                }
-            });
-            
-            return;
-        } 
+        // 🟢 [批次7] 鸭棚弹窗交互 - 已移至弹窗处理逻辑顶部（156行之后），旧代码已删除
         
         if (state.showDogMenu) { 
             const dog = getDogPopupLayout();
@@ -1841,6 +1751,63 @@ function handleTouchStart(e) {
             return;
         }
 
+        // 🟢 [一键购买推荐] 检查推荐按钮点击（在普通购买按钮之前）
+        if (state._quickBuyButton && state._recommendedDuckType) {
+            const quickBtn = state._quickBuyButton;
+            const dx = x - quickBtn.x;
+            const dy = y - quickBtn.y;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < quickBtn.r * quickBtn.r) {
+                // 点击了推荐按钮
+                const recommendedType = state._recommendedDuckType;
+                const recCost = Number(state.duckPrice ?? CONF.DUCK_COST ?? 5);
+                
+                const { spend } = require('./economy.js');
+                if (spend(recCost, `buy_duck_recommended_${recommendedType}`)) {
+                    // 购买推荐鸭子
+                    const { Duck } = require('./model.js');
+                    const { saveGame } = require('./logic.js');
+                    
+                    const newDuck = new Duck(null, { type: recommendedType });
+                    newDuck.buyPrice = recCost;
+                    // 🟢 [修复套利] 记录买入时间和卖出冷却
+                    const runTime = state.runTime || (state.frameCount || 0) / 60; // 秒
+                    newDuck.boughtAt = runTime;
+                    newDuck.lastSellAllowedAt = runTime + 6; // 6秒卖出冷却（防秒卖套利）
+                    
+                    // 🟢 [批次23] 更新图鉴
+                    if (!state.dex) state.dex = { discoveredTypes: ['normal', 'cleaner'] };
+                    if (!state.dex.discoveredTypes.includes(recommendedType)) {
+                        state.dex.discoveredTypes.push(recommendedType);
+                    }
+                    
+                    // 若水面未满，自动上场；否则进鸭棚
+                    const maxField = (state.maxActiveDucks || CONF.MAX_FIELD_DUCKS || 10);
+                    const onFieldCount = state.ducks.filter(d => d && d.onField).length;
+                    
+                    if (onFieldCount < maxField) {
+                        newDuck.onField = true;
+                        const duckName = CONF.DUCK_TYPES[recommendedType]?.name || recommendedType;
+                        showMsg(`🦆 推荐购买：${duckName} 已上场！`);
+                    } else {
+                        newDuck.onField = false;
+                        const duckName = CONF.DUCK_TYPES[recommendedType]?.name || recommendedType;
+                        showMsg(`🦆 推荐购买：${duckName}（水面已满，进鸭棚）`);
+                    }
+                    
+                    state.ducks.push(newDuck);
+                    spawnFloatText(`-${recCost.toFixed(2)}`, quickBtn.x, quickBtn.y, 24, '#F44336');
+                    AUDIO.play('btn');
+                    saveGame();
+                    return;
+                } else {
+                    showMsg("💰 资金不足，无法购买");
+                    AUDIO.play('btn');
+                    return;
+                }
+            }
+        }
+        
         const buyBtn = bottom.buyBtn;
         const barnBtn = bottom.barnBtn;
         if (buyBtn && checkBtn(x, y, buyBtn.x, buyBtn.y, buyBtn.w, buyBtn.h)) {
@@ -1851,8 +1818,25 @@ function handleTouchStart(e) {
                 return;
             }
             tapFx('buy_main');
-            state.showDuckTypeSelect = true;
-            state.duckTypePage = 0;
+            // ✅ [战术卡牌买鸭系统] 改为打开战术卡面板
+            const levelConf = state.levelConfig || {};
+            const hasTactics = Array.isArray(levelConf.shopTactics) && levelConf.shopTactics.length > 0;
+            
+            if (hasTactics) {
+                // 使用新的战术卡系统
+                state.shopUI.open = true;
+                state.shopUI.step = 'tactics';
+                state.shopUI.selectedTacticId = null;
+                state.shopUI.selectedDuckId = null;
+                state.isPausedByUI = true; // ✅ 暂停世界
+            } else {
+                // ✅ [保底方案] 前3关没有战术卡配置，直接显示保底鸭子选择面板
+                state.shopUI.open = true;
+                state.shopUI.step = 'ducks'; // 直接进入鸭子选择
+                state.shopUI.selectedTacticId = 'default'; // 使用默认战术ID
+                state.shopUI.selectedDuckId = null;
+                state.isPausedByUI = true; // ✅ 暂停世界
+            }
             return;
         }
         
@@ -1889,7 +1873,15 @@ function handleTouchStart(e) {
         }
         if (barnBtn && checkBtn(x, y, barnBtn.x, barnBtn.y, barnBtn.w, barnBtn.h)) {
             tapFx('barn_main');
-            state.showBarn = true;
+            // 🛑 [修复] 打开鸭棚时，确保关闭 levelWin modal，防止重叠
+            if (modalManager.isOpen('levelWin')) {
+                modalManager.pop();
+            }
+            // 🛑 [修复] 清理 levelWin 相关状态，防止残留
+            state.showLevelUp = false;
+            state.isLevelClear = false;
+            // 🟢 统一弹窗：鸭棚走 ModalManager（渲染侧只认 modal.type === 'barn'）
+            modalManager.push('barn', { pageField: 0, pageBarn: 0 });
             state.barnPage = 0;
             return;
         }
@@ -1926,10 +1918,11 @@ function handleTouchStart(e) {
                             try {
                                 const { getCoinUIAnchor } = require('./ui_layout.js');
                                 const { spawnCoin, spawnSpark } = require('./particles.js');
+                                const { earn } = require('./economy.js');
                                 const anchor = getCoinUIAnchor();
                                 spawnCoin(candidate.x, candidate.y, anchor.x, anchor.y, reward);
                                 spawnSpark(candidate.x, candidate.y, '#FFD700', 8); // 宝箱爆点特效
-                                state.money += reward;
+                                earn(reward, 'chest_reward', { x: candidate.x, y: candidate.y }, true); // 宝箱奖励计入关卡收入
                             } catch(e) {}
                             spawnFloatText(`💰+${reward.toFixed(2)}`, candidate.x, candidate.y, 40, 'gold');
                             AUDIO.play('coin');
@@ -1952,14 +1945,17 @@ function handleTouchStart(e) {
                     case 'sickDuck':
                         candidate.entity.isSick = false;
                         spawnFloatText("治愈❤️", candidate.x, candidate.y, 24, '#E91E63');
-                        state.money -= 0.50;
+                        const { spend } = require('./economy.js');
+                        spend(0.50, 'cure_sick_duck');
                         break;
                     case 'panickedDuck':
                         candidate.entity.isPanicked = false;
                         spawnFloatText("乖~摸摸头", candidate.x, candidate.y - 50, 22, '#4CAF50');
                         spawnParticle(candidate.x, candidate.y, '#E91E63');
                         AUDIO.play('coin');
-                        state.money += 2.00;
+                        // 🟢 [修复套利] 显式游戏机制：抚摸恐慌鸭子奖励（设计上的奖励，非隐性补贴）
+                        const { earn } = require('./economy.js');
+                        earn(2.00, 'pet_panicked_duck', { x: candidate.x, y: candidate.y }, false);
                         vibrate('light');
                         break;
                 }
@@ -2032,10 +2028,26 @@ function handleTouchMove(e) {
         }
         return;
     }
+    
+    // 🟢 [性能优化] 添加节流机制：减少 checkCut 调用频率
     if(state.isCutting) { 
         state.trail.push({x, y}); 
-        if(state.trail.length > 8) state.trail.shift(); 
-        checkCut(x, y); 
+        if(state.trail.length > 8) state.trail.shift();
+        
+        // 🟢 [性能优化] 进一步优化节流：每 3 帧调用一次 checkCut，并增加移动距离阈值
+        // 同时检查移动距离，如果移动距离很小，跳过检测
+        if (!state._lastCutPos) {
+            state._lastCutPos = { x, y };
+        }
+        const moveDist = Math.hypot(x - state._lastCutPos.x, y - state._lastCutPos.y);
+        const frameSinceLastCut = state.frameCount - (state._lastCutFrame || 0);
+        
+        // 如果移动距离超过阈值（从5增加到8），或者距离上次检测超过 3 帧（从2增加到3），才执行检测
+        if (moveDist > 8 || frameSinceLastCut >= 3) {
+            checkCut(x, y);
+            state._lastCutPos = { x, y };
+            state._lastCutFrame = state.frameCount;
+        }
     }
 }
 
@@ -2047,6 +2059,9 @@ function handleTouchEnd() {
     state.isSlidingSun = false;
     state.trail = [];
     state.lastY = null;
+    // 🟢 [性能优化] 清理节流相关状态
+    state._lastCutPos = null;
+    state._lastCutFrame = null;
 }
 
 /**
@@ -2058,9 +2073,19 @@ function initInputHandler() {
     wx.onTouchEnd(handleTouchEnd);
 }
 
+// ✅ [战术卡牌买鸭系统] 点击检测辅助函数
+function hitTestShop(x, y) {
+    if (!state._shopHitAreas || state._shopHitAreas.length === 0) return null;
+    for (const area of state._shopHitAreas) {
+        if (x >= area.x && x <= area.x + area.w && y >= area.y && y <= area.y + area.h) {
+            return area;
+        }
+    }
+    return null;
+}
+
 module.exports = {
     initInputHandler,
     updateClickableCandidates,
     checkBtn
 };
-

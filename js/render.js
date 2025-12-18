@@ -116,10 +116,7 @@ function drawPrettyButton(config) {
     ctx.fillStyle = grad;
     ctx.beginPath(); ctx.roundRect(dx, dy, dw, dh, actualR); ctx.fill();
     
-    // 顶部高光（上缘高光）
-    ctx.fillStyle = c.highlight || 'rgba(255,255,255,0.22)';
-    let hlR = Math.max(4, actualR - 4);
-    ctx.beginPath(); ctx.roundRect(dx + 6, dy + 3, dw - 12, dh * 0.35, [hlR, hlR, 4, 4]); ctx.fill();
+    // ✅ [移除高光] 顶部高光已移除（用户要求保持一致性）
 
     // 底缘暗边（轻立体）
     ctx.globalAlpha = 0.28;
@@ -214,9 +211,7 @@ function drawCapsuleButton(x, y, w, h, text, colorType = 'green') {
     ctx.fillStyle = grad;
     ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill();
     
-    // 高光
-    ctx.fillStyle = 'rgba(255,255,255,0.3)';
-    ctx.beginPath(); ctx.roundRect(x + 6, y + 3, w - 12, h * 0.4, r/2); ctx.fill();
+    // ✅ [移除高光] 高光已移除（用户要求）
     
     // 边框
     ctx.lineWidth = 3;
@@ -339,12 +334,7 @@ function drawUI_v3(density = 0) {
         ctx.strokeStyle = 'rgba(255,255,255,0.16)';
         ctx.lineWidth = 1;
         ctx.stroke();
-        // 顶部高光带
-        ctx.globalAlpha = 0.20;
-        ctx.fillStyle = 'rgba(255,255,255,0.22)';
-        ctx.beginPath();
-        ctx.roundRect(x + 1, y + 1, w - 2, Math.max(6, Math.floor(h * 0.42)), Math.max(2, r - 1));
-        ctx.fill();
+        // ✅ [移除高光] 顶部高光带已移除（用户要求）
         ctx.restore();
     };
 
@@ -732,30 +722,27 @@ function drawUI_cursor_v4(density = 0) {
         ctx.beginPath();
         ctx.arc(cx, cy, radius, 0, Math.PI * 2);
         ctx.fill();
-        // 上缘高光
-        ctx.globalAlpha = 0.18;
-        ctx.fillStyle = 'rgba(255,255,255,0.24)';
-        ctx.beginPath();
-        ctx.arc(cx, cy - radius * 0.18, radius * 0.82, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
+        // ✅ [移除高光] 上缘高光已移除（用户要求）
 
         ctx.strokeStyle = 'rgba(255,255,255,0.14)';
         ctx.lineWidth = 1;
         ctx.stroke();
         if (img && img.complete) {
             const s = Math.floor(rect.w * 0.56);
-            drawSafe(img, Math.round(cx - s / 2), Math.round(cy - s / 2), s, s);
+            // ✅ [修复对齐] 图标上移3px，圆形背景不变
+            drawSafe(img, Math.round(cx - s / 2), Math.round(cy - s / 2 - 3), s, s);
         }
         ctx.restore();
     };
 
     // ===== Top (120px safe area) =====
-    // 🟢 顶部共用一整块更通透的玻璃背景（减少“分块丑”）
+    // 🟢 顶部共用一整块更通透的玻璃背景（减少"分块丑"）
+    // ✅ [优化内边距] 底部增加内边距，避免紧凑
     const topX = 20;
     const topY = hud.topBar.y + 20;
     const topW = screenWidth - 40;
     const topH = 80;
+    const bottomPadding = 8; // 底部内边距
     ctx.save();
     // shadow
     ctx.fillStyle = 'rgba(0,0,0,0.14)';
@@ -770,23 +757,17 @@ function drawUI_cursor_v4(density = 0) {
     ctx.beginPath();
     ctx.roundRect(topX, topY, topW, topH, 18);
     ctx.fill();
-    // highlight
-    ctx.globalAlpha = 0.16;
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.beginPath();
-    ctx.roundRect(topX + 2, topY + 2, topW - 4, Math.max(10, Math.floor(topH * 0.42)), 16);
-    ctx.fill();
-    ctx.globalAlpha = 1;
+    // ✅ [移除高光] 顶部HUD高光已移除（用户要求）
     ctx.strokeStyle = 'rgba(255,255,255,0.10)';
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.restore();
 
-    // 左侧：关卡名
+    // 左侧：关卡名（字号缩小1号，上移3px）
     const levelName =
         (state.levelInfo && (state.levelInfo.name || state.levelInfo.title)) ||
         `关卡 ${Number.isFinite(state.levelIndex) ? state.levelIndex + 1 : (state.level || 1)}`;
-    drawText(levelName, topX + 18, topY + 28, 22, '#FFFFFF', {
+    drawText(levelName, topX + 18, topY + 25, 21, '#FFFFFF', {
         align: 'left',
         stroke: true,
         strokeColor: 'rgba(0,0,0,0.30)',
@@ -819,13 +800,18 @@ function drawUI_cursor_v4(density = 0) {
 
     // 右侧：金币/目标（icon 在数字前面，右对齐）
     const tx = topX + topW - 18;
-    const row1Y = topY + 26;
+    const row1Y = topY + 23; // 上移3px
     const row2Y = topY + 58;
-    const coinText = `¥${Math.floor(state.money)}`;
+    const coinText = `¥${state.money.toFixed(2)}`; // 保留2位小数
     // 🟢 [任务⑨] 使用统一的目标字段
     let target = state.levelConfig?.moneyTarget ?? state.goalMoney ?? CONF.TARGET_MONEY;
     target = Number(target) || 0;
-    const targetText = `¥${Math.floor(target)}`;
+    
+    // ✅ [关卡目标显示] 显示净利润进度（12/150格式）
+    const income = Number.isFinite(state.runIncome) ? state.runIncome : 0;
+    const expense = Number.isFinite(state.runExpense) ? state.runExpense : 0;
+    const netProfit = Math.max(0, income - expense); // 净利润不能为负
+    const targetText = `${Math.floor(netProfit)}/${Math.floor(target)}`; // 12/150格式
 
     const drawIconNumberRight = (icon, text, y, fontSize, color, scale = 1.0) => {
         ctx.save();
@@ -839,7 +825,7 @@ function drawUI_cursor_v4(density = 0) {
         const iconS = 18;
         const gap = 6;
         const iconX = tx - w - gap - iconS;
-        if (icon && icon.complete) drawSafe(icon, iconX, y - iconS / 2, iconS, iconS);
+        if (icon && icon.complete) drawSafe(icon, iconX, y - iconS / 2 - 3, iconS, iconS); // 图标上移3px
         drawText(text, tx, y, fontSize, color, { align: 'right', stroke: true, strokeColor: 'rgba(0,0,0,0.24)', strokeWidth: 2 });
         ctx.restore();
     };
@@ -875,13 +861,13 @@ function drawUI_cursor_v4(density = 0) {
     
     ctx.save();
     ctx.globalAlpha = coinAlpha;
-    drawIconNumberRight(IMG.icon_coin, coinText, row1Y, 22, coinColor, coinScale);
+    drawIconNumberRight(IMG.icon_coin, coinText, row1Y, 21, coinColor, coinScale); // 字号缩小1号（22→21）
     ctx.restore();
     drawIconNumberRight(IMG.icon_target, targetText, row2Y, 16, 'rgba(255,255,255,0.80)', 1.0);
 
-    // 目标进度条（细、小、优雅 + 轻微呼吸感）
+    // ✅ [关卡目标显示] 目标进度条基于净利润（与目标显示同步）
     if (target > 0) {
-        const p = Math.max(0, Math.min(1, state.money / target));
+        const p = Math.max(0, Math.min(1, netProfit / target)); // 使用净利润而不是总金额
         const pw = 120;
         const ph = 6;
         const px = tx - pw;
@@ -910,6 +896,10 @@ function drawUI_cursor_v4(density = 0) {
     drawCircleBtn({ ...right.quest, y: right.quest.y + jitterY('quest') }, IMG.icon_quest || null);
     drawCircleBtn({ ...right.settings, y: right.settings.y + jitterY('settings') }, IMG.icon_settings || null);
 
+    // ===== Tips Marquee (跑马灯提示) =====
+    const { drawTipsMarquee } = require('./ui_tips.js');
+    drawTipsMarquee();
+
     // ===== Bottom combined bar (C2) =====
     const bar = bottom.combinedBar;
     const leftX = bar.x;
@@ -931,26 +921,13 @@ function drawUI_cursor_v4(density = 0) {
     ctx.beginPath();
     ctx.roundRect(bar.x, bar.y, bar.w, bar.h, r);
     ctx.fill();
-    // 上缘高光
-    ctx.globalAlpha = 0.18;
-    ctx.fillStyle = 'rgba(255,255,255,0.24)';
-    ctx.beginPath();
-    ctx.roundRect(bar.x + 2, bar.y + 2, bar.w - 4, Math.max(6, Math.floor(bar.h * 0.45)), Math.max(2, r - 2));
-    ctx.fill();
-    ctx.globalAlpha = 1;
+    // ✅ [移除高光] 移除上缘高光，提升美观度
     // 细描边
     ctx.strokeStyle = 'rgba(255,255,255,0.16)';
     ctx.lineWidth = 1;
     ctx.stroke();
-    // split
-    ctx.globalAlpha = 0.35;
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(bar.splitX, bar.y + 3);
-    ctx.lineTo(bar.splitX, bar.y + bar.h - 3);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
+    // ✅ [移除竖线] 移除生态进度条的分隔竖线，提升美观度
+    // split line removed
 
     // Left: env (sun + weather) + small slider visual
     const sunVal = Math.max(0, Math.min(100, Number(state.sunlight) || 0));
@@ -1021,16 +998,8 @@ function drawUI_cursor_v4(density = 0) {
     ctx.beginPath();
     ctx.roundRect(rx, trackY, Math.max(6, Math.floor(rw * Math.min(1, den))), 6, 3);
     ctx.fill();
-    // 80% 水质污染线：白色细竖线（不加箭头，避免"系统感/廉价"）
-    const mx = rx + Math.floor(rw * 0.8);
-    ctx.globalAlpha = 0.65;
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(mx, bar.y + 3);
-    ctx.lineTo(mx, bar.y + bar.h - 3);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
+    // ✅ [移除竖线] 移除80%水质污染线的竖线标记，提升美观度
+    // 80% marker line removed
     // 🟢 [任务⑮] 危险状态视觉反馈：闪烁警告 + 计时条
     const showWarnBase = den >= 0.70 && den < 1.0;
     const showOverflow = den >= 1.0;
@@ -1085,20 +1054,19 @@ function drawUI_cursor_v4(density = 0) {
     // ===== Bottom buttons (C2) =====
     const buy = bottom.buyBtn;
     const barn = bottom.barnBtn;
-    const cost = Number(state.duckPrice ?? CONF.DUCK_COST ?? 5);
-    const canBuy = state.money >= cost;
-
-    // 🟢 [批次F] 统一按钮风格（主按钮 r=28，次按钮 r=22），点击缩放由 input_handler 提供 scale
     const bs = state.btnScales || {};
+    
+    // ✅ [统一按钮样式] 买鸭子按钮：图标+文字，不显示价格（因为弹窗有多种价格），统一圆角
+    const btnR = Math.floor(buy.h / 2); // 统一使用胶囊形圆角
     drawPrettyButton({
         x: buy.x, y: buy.y, w: buy.w, h: buy.h,
         text: '买鸭子',
-        subText: `¥${Math.floor(cost)}`,
-        icon: IMG.icon_goose || null,
+        subText: '', // 不显示价格
+        icon: IMG.icon_duck_male || IMG.icon_barn || null,
         colorType: 'buy',
         scale: bs.buy_main || 1,
-        disabled: !canBuy,
-        r: 28
+        disabled: false, // 按钮本身不禁用，弹窗内再判断
+        r: btnR
     });
     drawPrettyButton({
         x: barn.x, y: barn.y, w: barn.w, h: barn.h,
@@ -1108,7 +1076,7 @@ function drawUI_cursor_v4(density = 0) {
         colorType: 'wood',
         scale: bs.barn_main || 1,
         disabled: false,
-        r: 22
+        r: btnR // 统一圆角
     });
 }
 
@@ -1934,6 +1902,10 @@ function drawGameOver() {
     drawText("资金链断裂，生态失控", cx, cy + 50, 20, '#FFF', {stroke:true, strokeWidth:3, strokeColor:'#333'}); 
     drawText(`负债: ¥${Math.abs(state.money).toFixed(2)}`, cx, cy + 90, 24, '#FF5252', {stroke:true, strokeWidth:3, strokeColor:'#FFF'}); 
     
+    // ✅ [战术统计系统] 在失败页面也显示战术总结
+    const tacticY = fail.y + fail.h + 20;
+    drawTacticSummary(ctx, fail.x + 20, tacticY, true); // 第三个参数表示失败模式
+    
     // 重新开始按钮
     const restartBtn = gameOver.restartButton;
     drawPrettyButton({
@@ -2023,8 +1995,9 @@ function drawLevelUp() {
     }
     
     // 🟢 [批次23] 显示任务进度（如果有）
+    let baseY = y + (state.isLevelClear && state.lastLevelScore ? 320 : 220);
     if (state.quests && state.quests.daily) {
-        let questY = y + (state.isLevelClear && state.lastLevelScore ? 320 : 220);
+        let questY = baseY;
         ctx.font = "bold 14px Arial";
         ctx.textAlign = 'left';
         ctx.fillStyle = '#4CAF50';
@@ -2041,6 +2014,34 @@ function drawLevelUp() {
             ctx.fillText(`${quest.desc}: ${status}`, x + 30, questY);
             questY += 20;
         });
+        baseY = questY + 10;
+    }
+    
+    // ✅ [战术统计系统] 显示战术总结
+    const tacticY = baseY;
+    drawTacticSummary(ctx, x + 30, tacticY);
+    
+    // ✅ [战术成就系统] 显示成就解锁提示
+    let achievementY = tacticY + 100;
+    if (state._justUnlockedTacticAchievement) {
+        const { getTacticTitleName } = require('./config.js');
+        const id = state._justUnlockedTacticAchievement;
+        const title = getTacticTitleName(id);
+        
+        ctx.font = "bold 20px Arial";
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#FFD700';
+        ctx.fillText('🏅 战术成就解锁', x + 30, achievementY);
+        
+        ctx.font = "bold 26px Arial";
+        ctx.fillStyle = '#FF9800';
+        ctx.fillText(`「${title}」`, x + 30, achievementY + 30);
+        
+        ctx.font = "14px Arial";
+        ctx.fillStyle = '#666';
+        ctx.fillText('你已熟练掌握该战术', x + 30, achievementY + 66);
+        
+        achievementY += 90;
     }
 
     const continueBtn = levelUp.continueButton;
@@ -2093,6 +2094,87 @@ function drawLevelUp() {
     }
     
     ctx.restore();
+}
+
+/**
+ * ✅ [战术统计系统] 绘制战术总结
+ * @param {CanvasRenderingContext2D} ctx - 画布上下文
+ * @param {number} x - 起始x坐标
+ * @param {number} y - 起始y坐标
+ * @param {boolean} isFailed - 是否失败模式（显示建议）
+ */
+function drawTacticSummary(ctx, x, y, isFailed = false) {
+    if (!state.tacticStats) {
+        return;
+    }
+    
+    const main = state.tacticStats.main;
+    
+    // 如果没有主战术，显示提示
+    if (!main) {
+        ctx.font = "bold 16px Arial";
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#999';
+        ctx.fillText('未采用明确战术', x, y);
+        ctx.font = "14px Arial";
+        ctx.fillStyle = '#999';
+        ctx.fillText('尝试在买鸭时选择战术卡', x, y + 24);
+        return;
+    }
+    
+    // 获取战术配置
+    const levelConf = state.levelConfig || {};
+    const tactics = levelConf.shopTactics || [];
+    const tactic = tactics.find(t => t.id === main);
+    
+    if (!tactic) {
+        return;
+    }
+    
+    const stat = state.tacticStats.used[main] || { income: 0, expense: 0, actions: 0 };
+    const net = stat.income - stat.expense;
+    
+    // 标题
+    ctx.font = "bold 18px Arial";
+    ctx.textAlign = 'left';
+    ctx.fillStyle = isFailed ? '#F44336' : '#2196F3';
+    ctx.fillText(`本关采用战术：${tactic.title}`, x, y);
+    
+    // 描述
+    ctx.font = "14px Arial";
+    ctx.fillStyle = '#666';
+    ctx.fillText(tactic.desc, x, y + 24);
+    
+    // 净收益
+    ctx.font = "15px Arial";
+    ctx.fillStyle = net >= 0 ? '#4CAF50' : '#F44336';
+    const netText = `战术净收益：${net.toFixed(1)}（收入 ${stat.income.toFixed(1)} / 支出 ${stat.expense.toFixed(1)}）`;
+    ctx.fillText(netText, x, y + 50);
+    
+    // 关键操作次数
+    let nextY = y + 50;
+    if (stat.actions > 0) {
+        ctx.font = "13px Arial";
+        ctx.fillStyle = '#999';
+        ctx.fillText(`关键操作次数：${stat.actions}`, x, nextY + 22);
+        nextY += 22;
+    }
+    
+    // 失败模式：显示建议
+    if (isFailed && net < 0) {
+        // 找到其他战术作为建议
+        const otherTactics = tactics.filter(t => t.id !== main);
+        if (otherTactics.length > 0) {
+            // 优先推荐"稳健发育"类型的战术
+            const safeTactic = otherTactics.find(t => 
+                t.tags && (t.tags.includes('稳定') || t.tags.includes('稳健') || t.tags.includes('低风险'))
+            ) || otherTactics[0];
+            
+            ctx.font = "13px Arial";
+            ctx.fillStyle = '#FF9800';
+            ctx.fillText(`建议改用【${safeTactic.title}】`, x, nextY + 22);
+        }
+    }
 }
 
 function drawPause() { 
@@ -2311,8 +2393,10 @@ function drawWarehouseInventoryTab(popup, startY, contentH) {
     const orders = state.orders || [];
     const canDeliverAny = orders.some(order => canDeliverOrder(order, wh));
     
+    // ✅ [修复错误] 从getWarehouseLayout获取按钮布局
+    const warehouseLayout = getWarehouseLayout();
     const deliverBtnY = popup.py + popup.h - 60;
-    const deliverBtn = warehouse.sellButton; // 复用布局
+    const deliverBtn = warehouseLayout.sellButton; // 复用布局
     
     drawPrettyButton({
         x: deliverBtn.x, y: deliverBtn.y, w: deliverBtn.w, h: deliverBtn.h,
@@ -3556,6 +3640,9 @@ module.exports = {
     drawBarnPopup,
     // 🟢 [批次10] 鸭子类型选择弹窗
     drawDuckTypeSelectPopup,
+    // ✅ [战术卡牌买鸭系统]
+    drawShopTacticsPanel,
+    drawShopDucksPanel,
     // 🟢 [批次18] 研究面板
     drawResearchPopup,
     // 🟢 [批次20] 调试面板
@@ -3570,6 +3657,415 @@ module.exports = {
     drawSupplyPanel,
     drawLeaderboardPopup
 };
+
+/**
+ * ✅ [战术卡牌买鸭系统] 绘制战术卡面板
+ * @returns {boolean} 是否绘制成功
+ */
+function drawShopTacticsPanel() {
+    if (!state.shopUI || !state.shopUI.open || state.shopUI.step !== 'tactics') {
+        return false;
+    }
+    
+    const levelConf = state.levelConfig || {};
+    const tactics = levelConf.shopTactics || [];
+    
+    if (tactics.length === 0) {
+        return false; // 没有战术卡，回退到旧系统
+    }
+    
+    // 绘制弹窗背景
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.fillRect(0, 0, screenWidth, screenHeight);
+    
+    const popupW = screenWidth * 0.9;
+    const popupH = screenHeight * 0.7;
+    const popupX = (screenWidth - popupW) / 2;
+    const popupY = (screenHeight - popupH) / 2;
+    
+    drawPopupPanel(popupX, popupY, popupW, popupH, "选择战术");
+    
+    // ✅ [统一关闭按钮] drawPopupPanel 已内置灰色关闭按钮，只需记录点击区域
+    const closeSize = 34;
+    const closeX = popupX + popupW - closeSize - 10;
+    const closeY = popupY + 10;
+    
+    // 初始化点击区域数组
+    state._shopHitAreas = [];
+    state._shopHitAreas.push({
+        type: 'close',
+        x: closeX - 12,
+        y: closeY - 12,
+        w: closeSize + 24,
+        h: closeSize + 24
+    });
+    
+    // 绘制战术卡列表
+    const cardW = popupW - 40;
+    const cardH = 120;
+    const cardGap = 15;
+    const startY = popupY + 80;
+    const maxCards = Math.min(3, tactics.length);
+    
+    tactics.slice(0, maxCards).forEach((tactic, idx) => {
+        const cardY = startY + idx * (cardH + cardGap);
+        const cardX = popupX + 20;
+        const isSelected = state.shopUI.selectedTacticId === tactic.id;
+        
+        // 卡片背景
+        ctx.fillStyle = isSelected ? '#E3F2FD' : '#FFF';
+        ctx.strokeStyle = isSelected ? '#2196F3' : '#E0E0E0';
+        ctx.lineWidth = isSelected ? 3 : 2;
+        ctx.beginPath();
+        ctx.roundRect(cardX, cardY, cardW, cardH, 12);
+        ctx.fill();
+        ctx.stroke();
+        
+        // 标题
+        ctx.font = "bold 20px Arial";
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#333';
+        ctx.fillText(tactic.title, cardX + 15, cardY + 30);
+        
+        // 描述
+        ctx.font = "14px Arial";
+        ctx.fillStyle = '#666';
+        ctx.fillText(tactic.desc, cardX + 15, cardY + 55);
+        
+        // 标签
+        if (tactic.tags && tactic.tags.length > 0) {
+            let tagX = cardX + 15;
+            const tagY = cardY + 80;
+            tactic.tags.forEach(tag => {
+                ctx.fillStyle = '#2196F3';
+                ctx.beginPath();
+                ctx.roundRect(tagX, tagY, tag.length * 12 + 10, 20, 10);
+                ctx.fill();
+                ctx.fillStyle = '#FFF';
+                ctx.font = "11px Arial";
+                ctx.textAlign = 'left';
+                ctx.fillText(tag, tagX + 5, tagY + 14);
+                tagX += tag.length * 12 + 20;
+            });
+        }
+        
+        // ✅ [战术成就系统] 显示"已掌握"标记
+        if (state.tacticAchievement?.unlocked?.[tactic.id]) {
+            ctx.font = "12px Arial";
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#FFD700';
+            ctx.fillText('已掌握', cardX + cardW - 15, cardY + 30);
+        }
+        
+        // 记录点击区域
+        state._shopHitAreas.push({
+            type: 'tactic',
+            id: tactic.id,
+            x: cardX,
+            y: cardY,
+            w: cardW,
+            h: cardH
+        });
+    });
+    
+    return true;
+}
+
+/**
+ * ✅ [战术卡牌买鸭系统] 绘制鸭子选择面板
+ * @returns {boolean} 是否绘制成功
+ */
+function drawShopDucksPanel() {
+    if (!state.shopUI || !state.shopUI.open || state.shopUI.step !== 'ducks') {
+        return false;
+    }
+    
+    const levelConf = state.levelConfig || {};
+    const tactics = levelConf.shopTactics || [];
+    let selectedTactic = tactics.find(t => t.id === state.shopUI.selectedTacticId);
+    
+    // ✅ [保底方案] 如果没有战术卡配置（前3关），使用默认鸭子列表
+    if (!selectedTactic) {
+        // 获取已解锁的鸭子类型作为保底选项
+        const unlockedTypes = state.unlockedDuckTypes || ['normal', 'cleaner'];
+        selectedTactic = {
+            id: 'default',
+            title: '基础选择',
+            desc: '选择你的第一只鸭子',
+            ducks: unlockedTypes.slice(0, 6) // 最多显示6只
+        };
+    }
+    
+    // ✅ [安全检查] 在绘制背景之前检查，避免浪费渲染
+    if (!selectedTactic || !selectedTactic.ducks || !Array.isArray(selectedTactic.ducks) || selectedTactic.ducks.length === 0) {
+        console.warn('drawShopDucksPanel: selectedTactic.ducks is invalid', selectedTactic);
+        return false;
+    }
+    
+    // 绘制弹窗背景
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.fillRect(0, 0, screenWidth, screenHeight);
+    
+    const popupW = screenWidth * 0.9;
+    const popupH = screenHeight * 0.7;
+    const popupX = (screenWidth - popupW) / 2;
+    const popupY = (screenHeight - popupH) / 2;
+    
+    drawPopupPanel(popupX, popupY, popupW, popupH, `选择鸭子${selectedTactic.id !== 'default' ? ' - ' + selectedTactic.title : ''}`);
+    
+    // ✅ [统一关闭按钮] drawPopupPanel 已内置灰色关闭按钮，只需记录点击区域
+    const closeSize = 34;
+    const closeX = popupX + popupW - closeSize - 10;
+    const closeY = popupY + 10;
+    
+    // 初始化点击区域数组
+    state._shopHitAreas = [];
+    state._shopHitAreas.push({
+        type: 'close',
+        x: closeX - 12,
+        y: closeY - 12,
+        w: closeSize + 24,
+        h: closeSize + 24
+    });
+    
+    // 返回按钮（只有有战术卡配置时才显示）
+    if (selectedTactic.id !== 'default' && tactics.length > 0) {
+        const backBtnW = 80;
+        const backBtnH = 35;
+        const backBtnX = popupX + 20;
+        const backBtnY = popupY + 10;
+        drawPrettyButton({
+            x: backBtnX, y: backBtnY, w: backBtnW, h: backBtnH,
+            text: "← 返回",
+            colorType: 'gray',
+            r: backBtnH / 2
+        });
+        state._shopHitAreas.push({
+            type: 'back',
+            x: backBtnX,
+            y: backBtnY,
+            w: backBtnW,
+            h: backBtnH
+        });
+    }
+    
+    // 绘制鸭子列表
+    const { getDuckPrice } = require('./logic.js');
+    const duckList = selectedTactic.ducks;
+    
+    // ✅ [安全检查] 确保 duckList 是数组
+    if (!Array.isArray(duckList) || duckList.length === 0) {
+        console.warn('drawShopDucksPanel: duckList is not an array or is empty', duckList);
+        return false;
+    }
+    
+    const itemW = (popupW - 60) / 2;
+    const itemH = 200; // ✅ 增加卡片高度以容纳图标、名称、描述、价格、按钮
+    const itemGap = 15;
+    const startX = popupX + 20;
+    const startY = popupY + 80;
+    
+    duckList.forEach((duckId, idx) => {
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        const itemX = startX + col * (itemW + itemGap);
+        const itemY = startY + row * (itemH + itemGap);
+        
+        const duckConfig = CONF.DUCK_TYPES[duckId];
+        if (!duckConfig) return;
+        
+        const duckName = duckConfig.name || duckId;
+        const price = getDuckPrice(duckId, duckConfig);
+        const canBuy = state.money >= price;
+        
+        // 卡片背景
+        ctx.fillStyle = canBuy ? '#FFF' : '#F5F5F5';
+        ctx.strokeStyle = canBuy ? '#4CAF50' : '#E0E0E0';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(itemX, itemY, itemW, itemH, 12);
+        ctx.fill();
+        ctx.stroke();
+        
+        // ✅ [布局优化] 鸭子图标（缩小尺寸，避免与文字重叠）
+        const iconSize = 50;
+        const iconX = itemX + itemW / 2 - iconSize / 2;
+        const iconY = itemY + 10;
+        // ✅ [安全检查] 确保 IMG.duckSprites 存在且 duckId 有效
+        const duckSprite = (IMG && IMG.duckSprites && typeof IMG.duckSprites === 'object' && duckId) 
+            ? IMG.duckSprites[duckId] 
+            : null;
+        if (duckSprite && duckSprite.complete) {
+            drawSafe(duckSprite, iconX, iconY, iconSize, iconSize);
+        } else {
+            // 如果没有 sprite，尝试使用 icon
+            const iconPath = duckConfig.icon || duckConfig.sprite;
+            if (iconPath) {
+                const iconKey = iconPath.replace('images/', '').replace('.png', '').replace('/', '_');
+                if (IMG && IMG[iconKey] && IMG[iconKey].complete) {
+                    drawSafe(IMG[iconKey], iconX, iconY, iconSize, iconSize);
+                }
+            }
+        }
+        
+        // ✅ [布局优化] 鸭子名称（图标下方）
+        ctx.font = "bold 16px Arial";
+        ctx.textAlign = 'center';
+        ctx.fillStyle = canBuy ? '#333' : '#999';
+        ctx.fillText(duckName, itemX + itemW / 2, iconY + iconSize + 8);
+        
+        // ✅ [优化] 生成清晰的能力描述
+        const { DUCK_UNLOCK_TIPS } = require('./logic.js');
+        const multipliers = duckConfig.multipliers || {};
+        const skills = duckConfig.skills || [];
+        
+        // 优先使用 DUCK_UNLOCK_TIPS 中的清晰描述（添加安全检查）
+        let abilityDesc = (DUCK_UNLOCK_TIPS && DUCK_UNLOCK_TIPS[duckId]) ? DUCK_UNLOCK_TIPS[duckId] : null;
+        
+        // 如果没有，根据 multipliers 生成描述
+        if (!abilityDesc) {
+            const eatSpeed = multipliers.eatSpeedMultiplier || 1.0;
+            const income = multipliers.incomeMultiplier || 1.0;
+            const hunger = multipliers.hungerCostMultiplier || 1.0;
+            
+            const parts = [];
+            if (eatSpeed > 1.5) parts.push('吃浮萍快');
+            else if (eatSpeed < 0.8) parts.push('吃浮萍慢');
+            
+            if (income > 1.5) parts.push('收益高');
+            else if (income < 0.9) parts.push('收益低');
+            
+            if (hunger < 0.8) parts.push('省饲料');
+            else if (hunger > 1.2) parts.push('耗饲料');
+            
+            if (parts.length > 0) {
+                abilityDesc = parts.join(' · ');
+            } else if (skills.length > 0) {
+                abilityDesc = skills[0] || '均衡型';
+            } else {
+                abilityDesc = '均衡型';
+            }
+        }
+        
+        // ✅ [布局优化] 能力描述（名称下方，支持中文换行和行数限制）
+        ctx.font = "12px Arial";
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#666';
+        const nameY = iconY + iconSize + 8;
+        const descY = nameY + 22; // 名称下方留出间距
+        const maxWidth = itemW - 20;
+        const maxLines = 2; // 最多显示2行
+        const lineHeight = 16;
+        
+        // ✅ [优化] 智能换行：支持中文（按字符）和英文（按单词）
+        const lines = [];
+        let currentLine = '';
+        
+        // 将文本按字符分割（支持中文）
+        const chars = abilityDesc.split('');
+        for (let i = 0; i < chars.length; i++) {
+            const char = chars[i];
+            const testLine = currentLine + char;
+            const metrics = ctx.measureText(testLine);
+            
+            if (metrics.width > maxWidth && currentLine.length > 0) {
+                // 当前行已满，开始新行
+                lines.push(currentLine);
+                currentLine = char;
+                
+                // 如果已达到最大行数，截断并添加省略号
+                if (lines.length >= maxLines) {
+                    // 检查当前行是否还能放下省略号
+                    const ellipsis = '...';
+                    const ellipsisWidth = ctx.measureText(ellipsis).width;
+                    let truncated = currentLine;
+                    while (ctx.measureText(truncated + ellipsis).width > maxWidth && truncated.length > 0) {
+                        truncated = truncated.slice(0, -1);
+                    }
+                    lines.push(truncated + ellipsis);
+                    break;
+                }
+            } else {
+                currentLine = testLine;
+            }
+        }
+        
+        // 添加最后一行（如果还有剩余且未超过最大行数）
+        if (currentLine && lines.length < maxLines) {
+            // 检查最后一行是否太长
+            const metrics = ctx.measureText(currentLine);
+            if (metrics.width > maxWidth) {
+                // 截断最后一行
+                const ellipsis = '...';
+                let truncated = currentLine;
+                while (ctx.measureText(truncated + ellipsis).width > maxWidth && truncated.length > 0) {
+                    truncated = truncated.slice(0, -1);
+                }
+                lines.push(truncated + ellipsis);
+            } else {
+                lines.push(currentLine);
+            }
+        }
+        
+        // 绘制所有行
+        let currentY = descY;
+        for (let i = 0; i < lines.length; i++) {
+            ctx.fillText(lines[i], itemX + itemW / 2, currentY);
+            currentY += lineHeight;
+        }
+        
+        // ✅ [布局优化] 价格（描述下方，确保可见）
+        const priceY = currentY + 12; // 描述结束后留出间距（减少间距以节省空间）
+        ctx.font = "bold 14px Arial";
+        ctx.fillStyle = canBuy ? '#4CAF50' : '#F44336';
+        ctx.fillText(`¥${price.toFixed(0)}`, itemX + itemW / 2, priceY);
+        
+        // ✅ [布局优化] 购买按钮（底部固定位置）
+        const btnW = itemW - 20;
+        const btnH = 28;
+        const btnX = itemX + 10;
+        const btnY = itemY + itemH - btnH - 8; // 底部留出 8px 间距
+        
+        // ✅ [购买成功提示] 检查是否刚刚成功购买这只鸭子
+        const currentFrame = state.frameCount || 0;
+        const lastBuySuccess = state._lastBuySuccess;
+        const isJustBought = lastBuySuccess && 
+                            lastBuySuccess.duckId === duckId && 
+                            (currentFrame - lastBuySuccess.timestamp) < 120; // 2秒内（120帧）
+        
+        if (isJustBought) {
+            // 显示成功提示：在按钮上方显示一个小提示
+            ctx.save();
+            ctx.fillStyle = '#4CAF50';
+            ctx.font = "bold 12px Arial";
+            ctx.textAlign = 'center';
+            ctx.fillText('✓ 购买成功', itemX + itemW / 2, btnY - 5);
+            ctx.restore();
+        }
+        
+        drawPrettyButton({
+            x: btnX, y: btnY, w: btnW, h: btnH,
+            text: canBuy ? '购买' : '资金不足',
+            colorType: canBuy ? 'green' : 'gray',
+            r: btnH / 2,
+            disabled: !canBuy
+        });
+        
+        // 记录点击区域
+        if (canBuy) {
+            state._shopHitAreas.push({
+                type: 'buy',
+                duckId: duckId,
+                x: btnX,
+                y: btnY,
+                w: btnW,
+                h: btnH
+            });
+        }
+    });
+    
+    return true;
+}
 
 /**
  * 🟢 [批次21] 绘制新手引导提示

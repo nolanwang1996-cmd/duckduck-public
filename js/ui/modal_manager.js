@@ -107,6 +107,7 @@ class ModalManager {
         state.showQuests = false;
         state.showSettings = false;
         state.showDuckTypeSelect = false;
+        state.isPausedByUI = false; // ✅ 关闭弹窗时恢复时间流逝
         state.showPause = false;
         state.showLevelSelect = false;
         state.showLevelUp = false;

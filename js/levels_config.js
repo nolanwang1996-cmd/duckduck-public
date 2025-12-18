@@ -6,24 +6,119 @@
 
 // 🟢 [批次14.3] 加载生成的关卡文件
 function loadGeneratedLevels() {
+    let generated = null;
+    
+    // ✅ 优先从包内直接 require（最稳定）
     try {
-        const fs = wx.getFileSystemManager();
-        const content = fs.readFileSync('levels_generated.json', 'utf8');
-        const generated = JSON.parse(content);
-        
-        if (!Array.isArray(generated) || generated.length === 0) {
-            return null;
+        generated = require('../levels_generated.json');
+        if (Array.isArray(generated) && generated.length > 0) {
+            console.log('[levels] ✅ 成功从 require 加载 levels_generated.json，共', generated.length, '关');
+        } else {
+            generated = null;
         }
+    } catch (e) {
+        console.warn('[levels] require ../levels_generated.json failed, fallback to fs:', e);
+    }
+
+    // ✅ 兼容：如果 require 失败，尝试从包根读（不同构建方式可能生效）
+    if (!generated) {
+        try {
+            const fs = wx.getFileSystemManager();
+            const content = fs.readFileSync('levels_generated.json', 'utf8');
+            generated = JSON.parse(content);
+            if (Array.isArray(generated) && generated.length > 0) {
+                console.log('[levels] ✅ 成功从 fs 加载 levels_generated.json，共', generated.length, '关');
+            } else {
+                generated = null;
+            }
+        } catch (e) {
+            console.warn('[levels] fs fallback failed:', e);
+        }
+    }
+    
+    if (!generated || !Array.isArray(generated) || generated.length === 0) {
+        return null;
+    }
+    
+    // 检测 schema：判断是 Python 版还是游戏版
+    const firstItem = generated[0];
+    const isPythonSchema = firstItem.hasOwnProperty('duckweed_growth') || 
+                           firstItem.hasOwnProperty('overflow_fine') || 
+                           firstItem.hasOwnProperty('money_target');
+    const isNewPythonSchema = firstItem.hasOwnProperty('environment') && 
+                              firstItem.hasOwnProperty('goal') && 
+                              firstItem.hasOwnProperty('economy');
         
-        // 检测 schema：判断是 Python 版还是游戏版
-        const firstItem = generated[0];
-        const isPythonSchema = firstItem.hasOwnProperty('duckweed_growth') || 
-                               firstItem.hasOwnProperty('overflow_fine') || 
-                               firstItem.hasOwnProperty('money_target');
-        
-        if (isPythonSchema) {
-            // 转换 Python 版 schema 到游戏版
+        if (isNewPythonSchema) {
+            // 转换新的 Python 版 schema (environment/goal/economy) 到游戏版
             return generated.map((obj, index) => {
+                const levelId = obj.id || (index + 1);
+                const env = obj.environment || {};
+                const goal = obj.goal || {};
+                const economy = obj.economy || {};
+                
+                // 读取环境参数
+                const duckweedGrowth = env.duckweedGrowth || {};
+                const baseGrowthPerSec = duckweedGrowth.basePerSec || 0.02;
+                const climate = env.climate || 'normal';
+                const sunlightSliderValue = env.sunlightSliderValue || 50;
+                
+                // 根据气候设置
+                const isCold = climate === 'cold';
+                const isDrought = climate === 'drought';
+                
+                return {
+                    id: levelId,
+                    name: obj.name || `关卡 ${levelId}`,
+                    moneyStart: obj.money_start || 8.00,
+                    moneyTarget: goal.value || 50.00,
+                    durationSec: goal.timeLimitSec || 300,
+                    duckweedStart: obj.duckweed_start || 30,
+                    duckweedCap: obj.duckweed_cap || 200,
+                    duckweedGrowthPerSec: baseGrowthPerSec,  // 基础生长速率（已考虑阳光影响）
+                    overflowFinePerSec: obj.overflow_fine || 0.5,
+                    // 🟢 [新环境系统] 保存阳光滑条值和气候信息
+                    environment: {
+                        sunlightSliderValue: sunlightSliderValue,
+                        climate: climate,
+                        duckweedGrowth: {
+                            basePerSec: baseGrowthPerSec
+                        }
+                    },
+                    climate: {
+                        cold: isCold,
+                        nightCycle: obj.night_cycle || false,
+                        nightRatio: obj.night_ratio || 0
+                    },
+                    restrictions: {
+                        maxFieldDucks: obj.max_field_ducks || 10,
+                        sameTypePenalty: obj.restriction_same_type_penalty || 0
+                    },
+                    unlockDucks: obj.unlock_ducks || ['normal', 'cleaner'],
+                    unlockReward: obj.unlock_reward || [],
+                    features: Array.isArray(obj.features) ? obj.features : [],
+                    featureFlags: {
+                        trash: !!obj.featureFlags?.trash,
+                        chest: !!obj.featureFlags?.chest,
+                        polluted: !!obj.featureFlags?.polluted
+                    },
+                    events: {
+                        enabled: obj.events?.enabled !== undefined ? obj.events.enabled : (levelId >= 6),
+                        pool: obj.events?.pool || ['trashStorm', 'coldSnap', 'marketBoom', 'inspection'],
+                        intensity: obj.events?.intensity || 0.3
+                    },
+                    // ✅ [推荐鸭] 本关推荐的鸭子列表（用于买鸭弹窗过滤）
+                    duckShopRecommend: Array.isArray(obj.duckShopRecommend) ? obj.duckShopRecommend : null
+                };
+            });
+        } else if (isPythonSchema) {
+            // 转换旧的 Python 版 schema 到游戏版
+            return generated.map((obj, index) => {
+                const featureList = Array.isArray(obj.features) ? obj.features : [];
+                const featureFlagsFromObj =
+                    (obj.features && typeof obj.features === 'object' && !Array.isArray(obj.features))
+                        ? obj.features
+                        : {};
                 return {
                     id: obj.id || (index + 1),
                     name: obj.name || `关卡 ${index + 1}`,
@@ -45,28 +140,28 @@ function loadGeneratedLevels() {
                     },
                     unlockDucks: obj.unlock_ducks || ['normal', 'cleaner'],
                     unlockReward: obj.unlock_reward || [],
-                    // 🟢 [修复] 垃圾/宝箱开关
-                    features: {
-                        trash: obj.features?.trash || false,
-                        chest: obj.features?.chest || false
+                    // 🟢 教学/特性标签（数组）：来自 levels_generated.json 的 features: ["tutorial_basic", ...]
+                    features: featureList,
+                    // 🟢 环境/道具开关（对象）：兼容旧 schema（若 obj.features 是对象才读）
+                    featureFlags: {
+                        trash: !!featureFlagsFromObj.trash,
+                        chest: !!featureFlagsFromObj.chest,
+                        polluted: !!featureFlagsFromObj.polluted
                     },
                     // 🟢 [批次19] 事件系统配置
                     events: {
                         enabled: obj.events?.enabled !== undefined ? obj.events.enabled : (obj.id >= 6),  // 6关以后默认启用
                         pool: obj.events?.pool || ['trashStorm', 'coldSnap', 'marketBoom', 'inspection'],
                         intensity: obj.events?.intensity || 0.3
-                    }
+                    },
+                    // ✅ [推荐鸭] 本关推荐的鸭子列表（用于买鸭弹窗过滤）
+                    duckShopRecommend: Array.isArray(obj.duckShopRecommend) ? obj.duckShopRecommend : null
                 };
             });
         } else {
             // 已经是游戏版 schema，直接返回
             return generated;
         }
-    } catch (e) {
-        // 文件不存在或解析失败，返回 null
-        console.log('[关卡系统] levels_generated.json 未找到或解析失败，使用默认关卡');
-        return null;
-    }
 }
 
 const LEVELS_STATIC = [
@@ -92,11 +187,10 @@ const LEVELS_STATIC = [
         },
         unlockDucks: ['normal', 'cleaner'],
         unlockReward: ['cleaner'],  // 完成本关解锁清道夫
-        // 🟢 [修复] 垃圾/宝箱开关（1-5关默认关闭）
-        features: {
-            trash: false,
-            chest: false
-        },
+        // 🟢 教学/特性标签（数组）
+        features: [],
+        // 🟢 环境/道具开关（对象）
+        featureFlags: { trash: false, chest: false, polluted: false },
         // 🟢 [批次19] 事件系统配置
         events: {
             enabled: false,
@@ -127,10 +221,8 @@ const LEVELS_STATIC = [
         },
         unlockDucks: ['normal', 'cleaner', 'cold_resistant'],
         unlockReward: ['cold_resistant'],
-        features: {
-            trash: false,
-            chest: false
-        },
+        features: [],
+        featureFlags: { trash: false, chest: false, polluted: false },
         // 🟢 [批次19] 事件系统配置
         events: {
             enabled: false,
@@ -161,10 +253,8 @@ const LEVELS_STATIC = [
         },
         unlockDucks: ['normal', 'cleaner', 'cold_resistant'],
         unlockReward: [],
-        features: {
-            trash: false,
-            chest: false
-        },
+        features: [],
+        featureFlags: { trash: false, chest: false, polluted: false },
         // 🟢 [批次19] 事件系统配置
         events: {
             enabled: false,
@@ -195,10 +285,8 @@ const LEVELS_STATIC = [
         },
         unlockDucks: ['normal', 'cleaner', 'cold_resistant'],
         unlockReward: [],
-        features: {
-            trash: false,
-            chest: false
-        },
+        features: [],
+        featureFlags: { trash: false, chest: false, polluted: false },
         // 🟢 [批次19] 事件系统配置
         events: {
             enabled: false,
@@ -229,10 +317,8 @@ const LEVELS_STATIC = [
         },
         unlockDucks: ['normal', 'cleaner', 'golden', 'diet'],
         unlockReward: ['golden', 'diet'],
-        features: {
-            trash: false,
-            chest: false
-        },
+        features: [],
+        featureFlags: { trash: false, chest: false, polluted: false },
         // 🟢 [批次19] 事件系统配置
         events: {
             enabled: false,
@@ -411,8 +497,19 @@ const LEVELS = (GENERATED && GENERATED.length > 0) ? GENERATED : LEVELS_STATIC;
  * 每次调用都会重新读取 levels_generated.json，如果不存在则回退到静态关卡
  */
 function getLevelsFresh() {
+    const STRICT_LEVELS = true; // 开发阶段建议 true，上线可改 false
     const g = loadGeneratedLevels();
-    return (g && g.length > 0) ? g : LEVELS_STATIC;
+    
+    if (!g || g.length === 0) {
+        if (STRICT_LEVELS) {
+            console.error('[levels] FATAL: levels_generated.json not loaded');
+            return []; // 让上层 startLevel 直接提示"没有关卡数据"
+        }
+        console.warn('[levels] using hardcoded LEVELS because levels_generated.json not loaded');
+        return LEVELS_STATIC;
+    }
+    
+    return g;
 }
 
 module.exports = {

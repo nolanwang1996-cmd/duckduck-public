@@ -38,15 +38,28 @@ function cleanupUIState() {
     state.showLeaderboard = false;
     state.showPasteCode = false;
     
+    // ✅ [修复卡死] 清理 shopUI 状态，防止在 lobby screen 中意外触发
+    if (state.shopUI) {
+        state.shopUI.open = false;
+        state.shopUI.step = 'tactics';
+        state.shopUI.selectedTacticId = null;
+        state.shopUI.selectedDuckId = null;
+    }
+    
     // 清理场景相关状态
     // 注意：不重置 state.scene，因为 game screen 需要它
     // 但可以清理一些临时状态
     state.selectedShopItem = null;
     state.selectedBagId = null;
     
-    // 清理通知和浮动文本（可选，根据需求决定是否保留）
-    // state.notifications = [];
-    // state.floatTexts = [];
+    // 🟢 [修复视图错误] 清理通知和浮动文本，避免在屏幕切换后尝试更新已销毁的视图
+    state.notifications = [];
+    state.floatTexts = [];
+    
+    // 🟢 [修复视图错误] 清理粒子系统，避免在屏幕切换后继续更新
+    if (state.particles) {
+        state.particles = [];
+    }
 }
 
 /**
@@ -56,6 +69,18 @@ function cleanupUIState() {
  * @returns {boolean} 是否成功跳转
  */
 function gotoScreen(name, payload = {}) {
+    // 🧭 调试：任何跳回大厅都打印堆栈（用于定位"玩着玩着回大厅"）
+    if (name === 'lobby') {
+        console.warn('[gotoScreen] -> lobby payload=', payload, 'scene=', state.scene, 'screen=', state.screen);
+        console.trace('[gotoScreen] STACK TRACE');
+    }
+
+    // ✅ 防误触：正在游玩时，除非明确 force，否则禁止直接回大厅
+    if (name === 'lobby' && state.screen === 'game' && state.scene === 'playing' && !payload.force) {
+        console.warn('[gotoScreen] blocked lobby during playing (need payload.force=true)');
+        return false;
+    }
+
     // 验证屏幕名称
     if (!VALID_SCREENS.includes(name)) {
         console.error(`[Screen Router] 无效的屏幕名称: ${name}`);

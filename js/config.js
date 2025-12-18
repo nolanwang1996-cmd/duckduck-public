@@ -2,6 +2,12 @@
  * ⚙️ 游戏配置
  * v87.0 模拟经营版：仓库与资产
  */
+// 🔐 敏感配置说明：
+// 1. 如需修改 CLOUD_ROOT，请直接在此文件中修改（提交前请确保使用占位符）
+// 2. 或者使用微信云开发的环境变量功能
+// 3. 生产环境建议使用环境变量，避免硬编码
+
+// ⚠️ 生产环境请修改此值或使用环境变量
 const CLOUD_ROOT = 'https://636c-cloud1-9gwwux576acc9ba0-1388369501.tcb.qcloud.la/'; 
 
 // 🟢 [鸭子配置系统] 默认内置配置（作为后备）
@@ -126,7 +132,15 @@ function mergeDuckTypes() {
                 id: duckData.id || typeId,
                 coldResist: duckData.coldResist || duckData.ignoreColdPenalty || false,
                 unlock: duckData.unlock,
-                traits: duckData.traits
+                traits: duckData.traits,
+                // 🟢 [扩展系统] 新增属性
+                personality: duckData.personality || { type: 'balanced', description: '性格均衡' },
+                socialBehavior: duckData.socialBehavior || { type: 'neutral', groupBonus: 0.0, conflictThreshold: 10 },
+                seasonalEffect: duckData.seasonalEffect || {},
+                genetics: duckData.genetics || { baseStats: { strength: 5, endurance: 5, intelligence: 5 }, inheritable: false },
+                environmentResist: duckData.environmentResist || { cold: 0.0, heat: 0.0, drought: 0.0, wind: 0.0 },
+                // 🟢 [价格系统] 读取价格属性
+                price: duckData.price || 5.00
             };
         }
     }
@@ -241,7 +255,7 @@ const CONF = {
     // 🟢 [批次9] 成长系统校准
     GROWTH_FACTOR: 0.5,  // 成长因子：每吃1个浮萍 = growth += 0.5
 
-    CUT_COOLDOWN: 8,
+    CUT_COOLDOWN: 6,  // 🟢 [性能优化] 从8降低到6，提高响应速度（配合空间网格优化）
     CUT_RADIUS_OFFSET: -5,
     NET_COST: 5.00,
     
@@ -315,4 +329,38 @@ if (typeof wx !== 'undefined' && wx.getFileSystemManager) {
     setTimeout(validateDuckResources, 1000);
 }
 
-module.exports = { CLOUD_ROOT, CONF, isDuckUnlocked, getCurrentLevelNumber };
+// ✅ [战术成就系统] 战术称号映射
+const TACTIC_TITLES = {
+    steady_income: '稳健经营者',
+    steady_plus: '稳健经营者',
+    safe_growth: '稳健经营者',
+    long_game: '稳健经营者',
+    safe_mix: '稳健经营者',
+    fallback: '稳健经营者',
+    safe_clear: '稳健经营者',
+    early_sell: '顺势而为者',
+    market_flip: '顺势而为者',
+    sell_specialist: '顺势而为者',
+    risk_reward: '顺势而为者',
+    market_master: '顺势而为者',
+    sell_timing: '顺势而为者',
+    market_allin: '顺势而为者',
+    anti_penalty: '规则驾驭者',
+    system_fix: '系统理解者',
+    pure_system: '系统理解者',
+    dispatcher_control: '调度大师',
+    mixed_control: '调度大师',
+    master_control: '调度大师',
+    night_safe: '夜行守序者'
+};
+
+/**
+ * ✅ [战术成就系统] 获取战术称号名称
+ * @param {string} tacticId - 战术ID
+ * @returns {string} 称号名称
+ */
+function getTacticTitleName(tacticId) {
+    return TACTIC_TITLES[tacticId] || '战术实践者';
+}
+
+module.exports = { CLOUD_ROOT, CONF, isDuckUnlocked, getCurrentLevelNumber, TACTIC_TITLES, getTacticTitleName };

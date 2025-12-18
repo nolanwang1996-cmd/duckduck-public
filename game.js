@@ -5,10 +5,10 @@
 
 const { screenWidth, screenHeight, topOffset, ctx, sysInfo } = require('./js/env.js');
 const { CONF } = require('./js/config.js');
-const { IMG, AUDIO } = require('./js/resources.js');
+const { IMG, AUDIO, getPondBackgroundImage: getPondBg } = require('./js/resources.js');
 const { vibrate, drawBackgroundCover, drawText } = require('./js/utils.js');
 const { state, spawnPlants, spawnParticle, spawnFloatText, showMsg, Duck, Plant, Particle, Drifter, Dog } = require('./js/model.js');
-const { loadSave, saveGame, resetGame, hardReset, uploadScore, fetchRank, checkLevelUp, checkLevelComplete, buyItem, checkCut, sellRoastDucks, doLogin, syncToGlobalRank, updateEcosystem, openFeedback, openGameClub, sellAllProducts, dismissDog, sellItem, initLevel, useItem, checkEmergency, triggerMonsterDrop, initAds, showRescueAd, showNightSkipAd, checkEcologicalCrisis, updateDecaySystem, updateMarketSystem, interactWithDog, updateCutscene, moveDuckToField, moveDuckToBarn, sellDuck, applyLevelConfig, gotoNextLevel, updateQuestProgress, updateEventSystem, processEventEffects, checkWin, onLevelWin, enterLevel, saveProgress } = require('./js/logic.js');
+const { loadSave, saveGame, resetGame, hardReset, uploadScore, fetchRank, checkLevelUp, checkLevelComplete, buyItem, checkCut, sellRoastDucks, doLogin, syncToGlobalRank, updateEcosystem, openFeedback, openGameClub, sellAllProducts, dismissDog, sellItem, initLevel, useItem, checkEmergency, triggerMonsterDrop, initAds, showRescueAd, showNightSkipAd, checkEcologicalCrisis, updateDecaySystem, updateMarketSystem, interactWithDog, updateCutscene, moveDuckToField, moveDuckToBarn, sellDuck, applyLevelConfig, gotoNextLevel, updateQuestProgress, updateEventSystem, processEventEffects, checkWin, onLevelWin, enterLevel, saveProgress, applyPondStateEffects } = require('./js/logic.js');
 const { drawUI, drawTutorial, drawShop, drawTrail, drawNotifications, drawGameOver, drawLevelUp, drawStart, drawPause, drawRankPopup, drawGuidePopup, drawRoastPopup, drawStoryPopup, drawWarehousePopup, drawLivestockPopup, drawBagPopup, drawDogPopup, drawCutscene, drawDogBowl, drawDogPopupEnhanced, drawBarnPopup, drawDuckTypeSelectPopup, drawResearchPopup, drawDebugPanel, drawTutorialTip, drawDexPopup, drawQuestsPopup, drawLeaderboardPopup, drawSupplyPanel } = require('./js/render.js');
 const { drawLobbyScreen } = require('./js/screens/lobby_screen.js');
 const { updateGameScreen, drawGameScreen } = require('./js/screens/game_screen.js');
@@ -22,9 +22,15 @@ const { gotoScreen } = require('./js/screen_router.js');
  * 🟢 [关卡系统落地] 更新浮萍增长和爆仓罚款系统
  */
 function updateDuckweedSystem() {
+    // 🟢 [池塘状态效果] 应用环境状态效果
+    const effects = applyPondStateEffects();
+    
     // 1) 浮萍增长（每帧累积 -> 生成）
     if (!state.duckweedGrowthAcc) state.duckweedGrowthAcc = 0;
-    let growthPerFrame = (state.levelDuckweedGrowthPerSec || 0) / 60;
+    // 应用浮萍生长倍率
+    let baseGrowthPerSec = state.levelDuckweedGrowthPerSec || 0;
+    let adjustedGrowthPerSec = baseGrowthPerSec * (effects.duckweedGrowthMul || 1.0);
+    let growthPerFrame = adjustedGrowthPerSec / 60;
     state.duckweedGrowthAcc += growthPerFrame;
     let k = Math.floor(state.duckweedGrowthAcc);
     // 🟢 [性能优化] 限制单帧最大生成数量，防止卡顿期间累积过多
@@ -103,18 +109,11 @@ function updateDuckweedSystem() {
     }
 }
 
-// 🟢 [资源重构] 根据 env 选择水面底图（统一使用 images/new/ 路径）
+// 🟢 [资源重构] 根据 env 选择水面底图（使用统一的云端背景函数）
 function getPondBackgroundImage() {
     const env = state.env || {};
-    // 污染优先
-    if (env.water === 'polluted' && IMG.pond_polluted && IMG.pond_polluted.complete) return IMG.pond_polluted;
-    // 寒冷 -> 结冰
-    if (env.weather === 'cold' && IMG.pond_frozen && IMG.pond_frozen.complete) return IMG.pond_frozen;
-    // 热浪 -> 干旱
-    if (env.weather === 'heat' && IMG.pond_drought && IMG.pond_drought.complete) return IMG.pond_drought;
-    // 默认正常水面
-    if (IMG.pond_normal && IMG.pond_normal.complete) return IMG.pond_normal;
-    return IMG.bg; // 回退
+    const bg = getPondBg(env);
+    return bg || IMG.bg; // 回退
 }
 
 // 🟢 [鱼塘背景&天气] 绘制天气叠加层（不影响 UI）
@@ -215,7 +214,7 @@ initInputHandler();
 // 🟢 [弹窗系统重构] 返回键处理
 if (typeof wx !== 'undefined' && wx.onBackButton) {
     wx.onBackButton(() => {
-        const modalManager = require('./js/modal_manager.js');
+        const modalManager = require('./js/ui/modal_manager.js');
         if (modalManager.isOpen()) {
             // 有弹窗时关闭弹窗
             modalManager.pop();
@@ -284,40 +283,82 @@ if (state.avatarUrl) {
 function loop() {
     if (!ctx) return;
     
-    // 🟢 [Screen Router] 根据 state.screen 路由到对应的屏幕模块
-    switch (state.screen) {
-        case 'lobby':
-            // 大厅屏幕：只绘制，不更新游戏逻辑
-            drawLobbyScreen();
-            requestAnimationFrame(loop);
-            return;
-            
-        case 'game':
-            // 游戏屏幕：更新和绘制游戏逻辑
-            updateGameScreen();
-            drawGameScreen();
-            // 检查游戏结束
-            if (state.money < 0 && state.scene !== 'gameover') {
-                state.scene = 'gameover';
-                uploadScore();
-                vibrate('heavy');
-            }
-            requestAnimationFrame(loop);
-            return;
-            
-        case 'collection':
-            // 图鉴屏幕：更新和绘制图鉴
-            updateCollectionScreen();
-            drawCollectionScreen();
-            requestAnimationFrame(loop);
-            return;
-            
-        default:
-            // 默认回到大厅
-            console.warn(`[Screen Router] 未知的屏幕类型: ${state.screen}，切换到大厅`);
-            gotoScreen('lobby');
-            requestAnimationFrame(loop);
-            return;
+    try {
+        // 🟢 [Screen Router] 根据 state.screen 路由到对应的屏幕模块
+        switch (state.screen) {
+            case 'lobby':
+                // 大厅屏幕：只绘制，不更新游戏逻辑
+                drawLobbyScreen();
+                requestAnimationFrame(loop);
+                return;
+                
+            case 'game':
+                // 游戏屏幕：更新和绘制游戏逻辑
+                updateGameScreen();
+                drawGameScreen();
+                // 检查游戏结束
+                if (state.money < 0 && state.scene !== 'gameover') {
+                    state.scene = 'gameover';
+                    uploadScore();
+                    vibrate('heavy');
+                }
+                requestAnimationFrame(loop);
+                return;
+                
+            case 'collection':
+                // 图鉴屏幕：更新和绘制图鉴
+                updateCollectionScreen();
+                drawCollectionScreen();
+                requestAnimationFrame(loop);
+                return;
+                
+            default:
+                // 🛑 [修复登录状态] 如果登录未完成，不要自动切换屏幕，避免误触发
+                if (!state.avatarUrl && state.screen === undefined) {
+                    // 登录未完成且屏幕未初始化，等待登录完成
+                    console.log(`[Screen Router] 等待登录完成，当前屏幕: ${state.screen}`);
+                    requestAnimationFrame(loop);
+                    return;
+                }
+                // 🟢 [修复] 如果正在游戏中，不要因为screen异常就退回大厅，尝试修复screen状态
+                if (state.scene === 'playing' && state.screen !== 'game') {
+                    console.warn(`[Screen Router] 检测到游戏进行中但screen异常: ${state.screen}，尝试修复为game`);
+                    state.screen = 'game';
+                    requestAnimationFrame(loop);
+                    return;
+                }
+                // 🟢 [修复] 如果 screen 是 undefined 或 null，尝试从 scene 推断
+                if (!state.screen || state.screen === 'undefined' || state.screen === 'null') {
+                    if (state.scene === 'playing') {
+                        console.warn(`[Screen Router] screen 无效但 scene=playing，修复为 game`);
+                        state.screen = 'game';
+                        requestAnimationFrame(loop);
+                        return;
+                    } else if (state.scene === 'start' || !state.scene) {
+                        console.warn(`[Screen Router] screen 无效且 scene=start，修复为 lobby`);
+                        state.screen = 'lobby';
+                        requestAnimationFrame(loop);
+                        return;
+                    }
+                }
+                // 默认回到大厅（只有在确实无法修复时才退回）
+                console.warn(`[Screen Router] 未知的屏幕类型: ${state.screen}，scene: ${state.scene}，切换到大厅`);
+                gotoScreen('lobby');
+                requestAnimationFrame(loop);
+                return;
+        }
+    } catch (error) {
+        // 🟢 [修复视图错误] 捕获绘制错误，避免崩溃
+        // 微信小程序的视图错误通常是异步的，不影响游戏逻辑
+        if (error && error.errMsg && (error.errMsg.includes('not found') || error.errMsg.includes('parent'))) {
+            // 忽略视图节点相关的错误，这些是微信小程序底层的问题
+            console.warn('[Game Loop] 视图节点错误（已忽略）:', error.errMsg);
+        } else {
+            // 其他错误需要记录
+            console.error('[Game Loop] 绘制错误:', error);
+        }
+        // 继续游戏循环
+        requestAnimationFrame(loop);
     }
 }
 
