@@ -149,6 +149,17 @@ function handleTouchStart(e) {
         // 理论上 handleBarnModalClick 永远会吞掉点击；保险起见：
         return;
     }
+
+    if (state.scene === 'gameover') {
+        const gameOver = getGameOverLayout();
+        const restartBtn = gameOver.restartButton;
+        if(checkBtn(x, y, restartBtn.x - 10, restartBtn.y - 10, restartBtn.w + 20, restartBtn.h + 20)) { 
+            resetGame(); 
+            state.scene = 'playing';
+            AUDIO.play('btn'); 
+        }
+        return;
+    }
     
     // 3. 通用弹窗 (Supply/LevelSelect/Pause/Warehouse)
     // 🟢 [修复] 只有当鸭棚未打开时才处理这些
@@ -194,12 +205,34 @@ function handleTouchStart(e) {
             
             // 🟢 [修复] 保存并退出按钮
             if (checkBtn(x, y, paused.saveExitButton.x, paused.saveExitButton.y, paused.saveExitButton.w, paused.saveExitButton.h)) {
-                saveGame();
-                uploadScore();
-                state.scene = 'start';
-                const { gotoScreen } = require('./screen_router.js');
-                gotoScreen('lobby');
-                modalManager.clear();
+                try {
+                    // 🟢 [修复] 先保存游戏，确保数据持久化
+                    saveGame();
+                    // 等待保存完成（异步保存需要时间）
+                    setTimeout(() => {
+                        try {
+                            uploadScore();
+                            state.scene = 'start';
+                            const { gotoScreen } = require('./screen_router.js');
+                            gotoScreen('lobby');
+                            modalManager.clear();
+                            AUDIO.play('btn');
+                        } catch (e) {
+                            console.error('[保存并退出] 切换屏幕失败:', e);
+                            // 即使失败也尝试切换
+                            state.scene = 'start';
+                            const { gotoScreen } = require('./screen_router.js');
+                            gotoScreen('lobby');
+                        }
+                    }, 100); // 给保存操作100ms时间
+                } catch (e) {
+                    console.error('[保存并退出] 保存失败:', e);
+                    // 即使保存失败也尝试退出
+                    state.scene = 'start';
+                    const { gotoScreen } = require('./screen_router.js');
+                    gotoScreen('lobby');
+                    modalManager.clear();
+                }
                 AUDIO.play('btn');
                 return;
             }
@@ -237,12 +270,12 @@ function handleTouchStart(e) {
                 return;
             }
             
-            // 粘贴码按钮
-            if (checkBtn(x, y, paused.pasteCodeButton.x, paused.pasteCodeButton.y, paused.pasteCodeButton.w, paused.pasteCodeButton.h)) {
-                state.showPasteCode = true;
-                AUDIO.play('btn');
-                return;
-            }
+            // 🟢 [批次17] 关卡码功能已隐藏 - 粘贴按钮点击已禁用
+            // if (checkBtn(x, y, paused.pasteCodeButton.x, paused.pasteCodeButton.y, paused.pasteCodeButton.w, paused.pasteCodeButton.h)) {
+            //     state.showPasteCode = true;
+            //     AUDIO.play('btn');
+            //     return;
+            // }
             
             // 重置账号按钮
             if (checkBtn(x, y, paused.hardResetButton.x, paused.hardResetButton.y, paused.hardResetButton.w, paused.hardResetButton.h)) {
@@ -427,6 +460,15 @@ function handleTouchStart(e) {
             return;
         }
         
+        if (modal.type === 'supply') {
+            const { handleSupplyClick } = require('./ui/supply_modal.js');
+            if (handleSupplyClick(x, y)) {
+                return;
+            }
+            // 兜底：即便没有命中按钮，也阻断冒泡
+            return;
+        }
+        
         // 通用遮罩关闭
         if (modal.type !== 'levelWin') {
             const { screenWidth, screenHeight } = require('./env.js');
@@ -458,7 +500,8 @@ function handleTouchStart(e) {
     // 🟢 [修复] 增加严格互斥锁
     if (!isBarnActive && (modalManager.isOpen('levelWin') || state.showLevelUp)) {
         const levelUp = getLevelUpLayout();
-        const continueBtn = levelUp.continueButton;
+        const isStack = (state.isLevelClear || modalManager.isOpen('levelWin') || (state.modal && state.modal.type === 'levelWin'));
+        const continueBtn = isStack ? levelUp.continueButtonStackTop : levelUp.continueButton;
         
         // 下一关按钮
         if (checkBtn(x, y, continueBtn.x, continueBtn.y, continueBtn.w, continueBtn.h)) {
@@ -486,7 +529,7 @@ function handleTouchStart(e) {
         // 🟢 [任务⑨] 重试按钮（在继续按钮下方）
         const retryBtn = {
             x: continueBtn.x,
-            y: continueBtn.y + continueBtn.h + 15,
+            y: continueBtn.y + continueBtn.h + (levelUp.gap || 15),
             w: continueBtn.w,
             h: continueBtn.h
         };
@@ -505,7 +548,7 @@ function handleTouchStart(e) {
         // 🟢 [任务⑨] 返回大厅按钮（在重试按钮下方）
         const lobbyBtn = {
             x: continueBtn.x,
-            y: retryBtn.y + retryBtn.h + 15,
+            y: retryBtn.y + retryBtn.h + (levelUp.gap || 15),
             w: continueBtn.w,
             h: continueBtn.h
         };
@@ -800,44 +843,16 @@ function handleTouchStart(e) {
             return;
         }
         
-        if (paused.shareCodeButton && checkBtn(x, y, paused.shareCodeButton.x, paused.shareCodeButton.y, paused.shareCodeButton.w, paused.shareCodeButton.h)) {
-            // 🟢 [批次17] 复制关卡码
-            const { encodeLevelConfig } = require('./logic.js');
-            const { showMsg } = require('./model.js');
-            if (state.levelConfig) {
-                const code = encodeLevelConfig(state.levelConfig);
-                if (code) {
-                    // 微信小程序环境：使用 wx.setClipboardData
-                    if (typeof wx !== 'undefined' && wx.setClipboardData) {
-                        wx.setClipboardData({
-                            data: code,
-                            success: () => {
-                                showMsg('✅ 关卡码已复制到剪贴板');
-                            },
-                            fail: () => {
-                                showMsg('❌ 复制失败，请手动复制: ' + code);
-                            }
-                        });
-                    } else {
-                        showMsg('关卡码: ' + code);
-                    }
-                } else {
-                    showMsg('❌ 生成关卡码失败');
-                }
-            } else {
-                showMsg('❌ 当前没有关卡配置');
-            }
-            AUDIO.play('btn');
-            return;
-        }
+        // 🟢 [批次17] 关卡码功能已隐藏 - 点击处理已禁用
+        // if (paused.shareCodeButton && checkBtn(x, y, paused.shareCodeButton.x, paused.shareCodeButton.y, paused.shareCodeButton.w, paused.shareCodeButton.h)) {
+        //     // 复制关卡码功能已禁用
+        //     return;
+        // }
         
-        if (paused.pasteCodeButton && checkBtn(x, y, paused.pasteCodeButton.x, paused.pasteCodeButton.y, paused.pasteCodeButton.w, paused.pasteCodeButton.h)) {
-            // 🟢 [批次17] 打开粘贴输入框
-            state.showPasteCode = true;
-            state.pasteCodeInput = '';
-            AUDIO.play('btn');
-            return;
-        }
+        // if (paused.pasteCodeButton && checkBtn(x, y, paused.pasteCodeButton.x, paused.pasteCodeButton.y, paused.pasteCodeButton.w, paused.pasteCodeButton.h)) {
+        //     // 粘贴关卡码功能已禁用
+        //     return;
+        // }
         
         // 🟢 [批次18] 研究面板按钮
         const researchBtn = { x: paused.pasteCodeButton.x, y: paused.pasteCodeButton.y + 55, w: paused.pasteCodeButton.w, h: 42 };
@@ -895,50 +910,9 @@ function handleTouchStart(e) {
         
         // 🟢 [批次17] 处理粘贴输入框
         if (state.showPasteCode) {
-            // 确定按钮
-            if (checkBtn(x, y, screenWidth/2 - 180, screenHeight/2 + 30, 170, 40)) {
-                const { decodeLevelConfig, applyLevelConfig } = require('./logic.js');
-                const { showMsg } = require('./model.js');
-                const decoded = decodeLevelConfig(state.pasteCodeInput);
-                if (decoded) {
-                    // 应用关卡配置并开始游戏
-                    applyLevelConfig(decoded);
-                    state.scene = 'playing';
-                    state.showPasteCode = false;
-                    state.pasteCodeInput = '';
-                    showMsg('✅ 已加载分享关卡');
-                    saveGame();
-                } else {
-                    showMsg('❌ 无效的关卡码');
-                }
-                AUDIO.play('btn');
-                return;
-            }
-            // 取消按钮
-            if (checkBtn(x, y, screenWidth/2 + 10, screenHeight/2 + 30, 170, 40)) {
-                state.showPasteCode = false;
-                state.pasteCodeInput = '';
-                AUDIO.play('btn');
-                return;
-            }
-            // 点击输入框区域（简化处理，实际应该支持键盘输入）
-            if (x >= screenWidth/2 - 180 && x <= screenWidth/2 + 180 && 
-                y >= screenHeight/2 - 30 && y <= screenHeight/2 + 10) {
-                // 微信小程序环境：使用 wx.showModal 输入
-                if (typeof wx !== 'undefined' && wx.showModal) {
-                    wx.showModal({
-                        title: '输入关卡码',
-                        editable: true,
-                        placeholderText: '粘贴关卡码...',
-                        success: (res) => {
-                            if (res.confirm && res.content) {
-                                state.pasteCodeInput = res.content;
-                            }
-                        }
-                    });
-                }
-                return;
-            }
+            // 🟢 [批次17] 关卡码功能已隐藏 - 粘贴输入框处理已禁用
+            // 确定按钮、取消按钮、输入框点击处理已禁用
+            return;
         }
         
         return; 
@@ -1502,6 +1476,22 @@ function handleTouchStart(e) {
                     AUDIO.play('btn');
                     return;
                 }
+                
+                // 🟢 [分页系统] 处理分页按钮点击
+                if ((hit.type === 'prevPage' || hit.type === 'nextPage') && state.shopUI.step === 'ducks') {
+                    const pageKey = hit.pageKey;
+                    if (pageKey) {
+                        if (hit.type === 'prevPage' && state[pageKey] > 0) {
+                            state[pageKey]--;
+                            AUDIO.play('btn');
+                        } else if (hit.type === 'nextPage') {
+                            state[pageKey]++;
+                            AUDIO.play('btn');
+                        }
+                    }
+                    return;
+                }
+                
                 if (hit.type === 'tactic' && state.shopUI.step === 'tactics') {
                     state.shopUI.selectedTacticId = hit.id;
                     state.shopUI.step = 'ducks';
@@ -1534,11 +1524,29 @@ function handleTouchStart(e) {
                         const price = getDuckPrice(duckId, duckConfig);
                         if (state.money >= price) {
                             if (buyDuck(duckId)) {
-                                // ✅ [购买成功提示] 记录成功购买，在弹窗内显示提示
-                                state._lastBuySuccess = {
-                                    duckId: duckId,
-                                    timestamp: state.frameCount || 0
-                                };
+                                // 🟢 [购买成功提示优化] 记录成功购买，支持连续购买计数
+                                const currentFrame = state.frameCount || 0;
+                                const lastBuy = state._lastBuySuccess;
+                                
+                                // 如果是同一只鸭子且距离上次购买很近（30帧内），增加计数
+                                if (lastBuy && 
+                                    lastBuy.duckId === duckId && 
+                                    (currentFrame - lastBuy.timestamp) < 30) {
+                                    lastBuy.count = (lastBuy.count || 1) + 1;
+                                    lastBuy.timestamp = currentFrame;
+                                    // 每次购买都生成新的随机偏移
+                                    lastBuy.offsetX = Math.random() * 20 - 10;
+                                    lastBuy.offsetY = Math.random() * 10 - 5;
+                                } else {
+                                    // 新的购买或不同鸭子，重置计数
+                                    state._lastBuySuccess = {
+                                        duckId: duckId,
+                                        timestamp: currentFrame,
+                                        count: 1,
+                                        offsetX: Math.random() * 20 - 10,  // 随机偏移X
+                                        offsetY: Math.random() * 10 - 5    // 随机偏移Y
+                                    };
+                                }
                                 AUDIO.play('buy');
                             } else {
                                 AUDIO.play('error');
@@ -1776,7 +1784,7 @@ function handleTouchStart(e) {
                     newDuck.lastSellAllowedAt = runTime + 6; // 6秒卖出冷却（防秒卖套利）
                     
                     // 🟢 [批次23] 更新图鉴
-                    if (!state.dex) state.dex = { discoveredTypes: ['normal', 'cleaner'] };
+            if (!state.dex) state.dex = { discoveredTypes: ['normal'] };
                     if (!state.dex.discoveredTypes.includes(recommendedType)) {
                         state.dex.discoveredTypes.push(recommendedType);
                     }
@@ -1943,10 +1951,16 @@ function handleTouchStart(e) {
                         triggerMonsterDrop(candidate.x, candidate.y);
                         break;
                     case 'sickDuck':
-                        candidate.entity.isSick = false;
-                        spawnFloatText("治愈❤️", candidate.x, candidate.y, 24, '#E91E63');
-                        const { spend } = require('./economy.js');
-                        spend(0.50, 'cure_sick_duck');
+                        {
+                            const { spend } = require('./economy.js');
+                            if (spend(0.50, 'cure_sick_duck')) {
+                                candidate.entity.isSick = false;
+                                spawnFloatText("治愈❤️", candidate.x, candidate.y, 24, '#E91E63');
+                            } else {
+                                showMsg("💰 资金不足，无法治疗");
+                                AUDIO.play('error');
+                            }
+                        }
                         break;
                     case 'panickedDuck':
                         candidate.entity.isPanicked = false;
@@ -2087,5 +2101,6 @@ function hitTestShop(x, y) {
 module.exports = {
     initInputHandler,
     updateClickableCandidates,
+    handleTouchStart,  // 🐵 导出给 Monkey Test 使用
     checkBtn
 };

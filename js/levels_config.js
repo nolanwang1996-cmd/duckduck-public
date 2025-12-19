@@ -94,7 +94,7 @@ function loadGeneratedLevels() {
                         maxFieldDucks: obj.max_field_ducks || 10,
                         sameTypePenalty: obj.restriction_same_type_penalty || 0
                     },
-                    unlockDucks: obj.unlock_ducks || ['normal', 'cleaner'],
+                    unlockDucks: obj.unlock_ducks || ['normal'],
                     unlockReward: obj.unlock_reward || [],
                     features: Array.isArray(obj.features) ? obj.features : [],
                     featureFlags: {
@@ -106,6 +106,10 @@ function loadGeneratedLevels() {
                         enabled: obj.events?.enabled !== undefined ? obj.events.enabled : (levelId >= 6),
                         pool: obj.events?.pool || ['trashStorm', 'coldSnap', 'marketBoom', 'inspection'],
                         intensity: obj.events?.intensity || 0.3
+                    },
+                    // 🟢 [修复市场波动] 保存 economy 配置（包括 marketVolatility）
+                    economy: {
+                        marketVolatility: economy.marketVolatility || 0.05  // 默认 5% 波动
                     },
                     // ✅ [推荐鸭] 本关推荐的鸭子列表（用于买鸭弹窗过滤）
                     duckShopRecommend: Array.isArray(obj.duckShopRecommend) ? obj.duckShopRecommend : null
@@ -138,7 +142,7 @@ function loadGeneratedLevels() {
                         maxFieldDucks: obj.max_field_ducks || 10,
                         sameTypePenalty: obj.restriction_same_type_penalty || 0
                     },
-                    unlockDucks: obj.unlock_ducks || ['normal', 'cleaner'],
+                    unlockDucks: obj.unlock_ducks || ['normal'],
                     unlockReward: obj.unlock_reward || [],
                     // 🟢 教学/特性标签（数组）：来自 levels_generated.json 的 features: ["tutorial_basic", ...]
                     features: featureList,
@@ -153,6 +157,10 @@ function loadGeneratedLevels() {
                         enabled: obj.events?.enabled !== undefined ? obj.events.enabled : (obj.id >= 6),  // 6关以后默认启用
                         pool: obj.events?.pool || ['trashStorm', 'coldSnap', 'marketBoom', 'inspection'],
                         intensity: obj.events?.intensity || 0.3
+                    },
+                    // 🟢 [修复市场波动] 保存 economy 配置（包括 marketVolatility）
+                    economy: {
+                        marketVolatility: obj.economy?.marketVolatility || obj.market_volatility || 0.05  // 默认 5% 波动
                     },
                     // ✅ [推荐鸭] 本关推荐的鸭子列表（用于买鸭弹窗过滤）
                     duckShopRecommend: Array.isArray(obj.duckShopRecommend) ? obj.duckShopRecommend : null
@@ -174,7 +182,7 @@ const LEVELS_STATIC = [
         durationSec: 300,  // 5分钟
         duckweedStart: 30,
         duckweedCap: 200,
-        duckweedGrowthPerSec: 0.5,
+        duckweedGrowthPerSec: 0.3,  // 🟢 调整：慢速，容易控制
         overflowFinePerSec: 0.5,
         climate: {
             cold: false,
@@ -185,30 +193,64 @@ const LEVELS_STATIC = [
             maxFieldDucks: 10,
             sameTypePenalty: 0
         },
-        unlockDucks: ['normal', 'cleaner'],
-        unlockReward: ['cleaner'],  // 完成本关解锁清道夫
-        // 🟢 教学/特性标签（数组）
+        unlockDucks: ['normal'],
+        unlockReward: ['cleaner'],  // 完成本关解锁清洁鸭
         features: [],
-        // 🟢 环境/道具开关（对象）
         featureFlags: { trash: false, chest: false, polluted: false },
-        // 🟢 [批次19] 事件系统配置
         events: {
             enabled: false,
             pool: ['trashStorm', 'coldSnap', 'marketBoom', 'inspection'],
             intensity: 0.3
+        },
+        economy: {
+            marketVolatility: 0.03  // 🟢 低波动，新手友好
         }
     },
     
-    // 关卡 2：寒冷初体验
+    // 关卡 2：快速清理
     {
         id: 2,
-        name: '寒冷初体验',
+        name: '快速清理',
         moneyStart: 10.00,
-        moneyTarget: 100.00,
-        durationSec: 600,
+        moneyTarget: 80.00,  // 🟢 调整：降低目标，让玩家有成就感
+        durationSec: 360,  // 🟢 调整：6分钟
+        duckweedStart: 40,
+        duckweedCap: 250,
+        duckweedGrowthPerSec: 0.6,  // 🟢 调整：中速，需要快速清理
+        overflowFinePerSec: 0.8,
+        climate: {
+            cold: false,
+            nightCycle: false,
+            nightRatio: 0
+        },
+        restrictions: {
+            maxFieldDucks: 10,
+            sameTypePenalty: 0
+        },
+        unlockDucks: ['normal', 'cleaner'],
+        unlockReward: ['golden'],  // 🟢 调整：完成解锁黄金鸭
+        features: [],
+        featureFlags: { trash: false, chest: false, polluted: false },
+        events: {
+            enabled: false,
+            pool: ['trashStorm', 'coldSnap', 'marketBoom', 'inspection'],
+            intensity: 0.3
+        },
+        economy: {
+            marketVolatility: 0.05  // 🟢 中低波动
+        }
+    },
+    
+    // 关卡 3：寒冷初体验
+    {
+        id: 3,
+        name: '寒冷初体验',
+        moneyStart: 12.00,
+        moneyTarget: 120.00,  // 🟢 调整：降低目标
+        durationSec: 420,  // 🟢 调整：7分钟
         duckweedStart: 50,
         duckweedCap: 300,
-        duckweedGrowthPerSec: 0.8,
+        duckweedGrowthPerSec: 0.4,  // 🟢 调整：寒冷环境生长慢
         overflowFinePerSec: 1.0,
         climate: {
             cold: true,
@@ -217,30 +259,66 @@ const LEVELS_STATIC = [
         },
         restrictions: {
             maxFieldDucks: 10,
-            sameTypePenalty: 0
+            sameTypePenalty: 0.1  // 🟢 调整：轻微惩罚
         },
-        unlockDucks: ['normal', 'cleaner', 'cold_resistant'],
-        unlockReward: ['cold_resistant'],
+        unlockDucks: ['normal', 'cleaner', 'golden'],
+        unlockReward: ['cold_resistant'],  // 🟢 调整：完成解锁耐寒鸭
         features: [],
         featureFlags: { trash: false, chest: false, polluted: false },
-        // 🟢 [批次19] 事件系统配置
         events: {
             enabled: false,
             pool: ['trashStorm', 'coldSnap', 'marketBoom', 'inspection'],
             intensity: 0.3
+        },
+        economy: {
+            marketVolatility: 0.05
         }
     },
     
-    // 关卡 3：暗夜挑战
+    // 关卡 4：成本压力
     {
-        id: 3,
-        name: '暗夜挑战',
+        id: 4,
+        name: '成本压力',
         moneyStart: 15.00,
-        moneyTarget: 150.00,
-        durationSec: 600,
+        moneyTarget: 150.00,  // 🟢 调整：降低目标
+        durationSec: 420,  // 🟢 调整：7分钟
         duckweedStart: 60,
+        duckweedCap: 350,
+        duckweedGrowthPerSec: 0.5,  // 🟢 调整：中速
+        overflowFinePerSec: 1.2,
+        climate: {
+            cold: false,
+            nightCycle: false,
+            nightRatio: 0
+        },
+        restrictions: {
+            maxFieldDucks: 10,
+            sameTypePenalty: 0.1  // 🟢 调整：轻微惩罚，增加成本压力
+        },
+        unlockDucks: ['normal', 'cleaner', 'golden', 'cold_resistant'],
+        unlockReward: ['diet'],  // 🟢 调整：完成解锁节食鸭
+        features: [],
+        featureFlags: { trash: false, chest: false, polluted: false },
+        events: {
+            enabled: false,
+            pool: ['trashStorm', 'coldSnap', 'marketBoom', 'inspection'],
+            intensity: 0.3
+        },
+        economy: {
+            marketVolatility: 0.06
+        }
+    },
+    
+    // 关卡 5：暗夜挑战
+    {
+        id: 5,
+        name: '暗夜挑战',
+        moneyStart: 18.00,
+        moneyTarget: 200.00,  // 🟢 调整：降低目标
+        durationSec: 480,  // 🟢 调整：8分钟
+        duckweedStart: 70,
         duckweedCap: 400,
-        duckweedGrowthPerSec: 1.0,
+        duckweedGrowthPerSec: 0.6,  // 🟢 调整：中速
         overflowFinePerSec: 1.5,
         climate: {
             cold: false,
@@ -249,62 +327,66 @@ const LEVELS_STATIC = [
         },
         restrictions: {
             maxFieldDucks: 10,
-            sameTypePenalty: 0
+            sameTypePenalty: 0.15  // 🟢 调整：中等惩罚
         },
-        unlockDucks: ['normal', 'cleaner', 'cold_resistant'],
-        unlockReward: [],
+        unlockDucks: ['normal', 'cleaner', 'golden', 'cold_resistant', 'diet'],
+        unlockReward: ['night'],  // 🟢 调整：完成解锁夜行鸭
         features: [],
         featureFlags: { trash: false, chest: false, polluted: false },
-        // 🟢 [批次19] 事件系统配置
         events: {
             enabled: false,
             pool: ['trashStorm', 'coldSnap', 'marketBoom', 'inspection'],
             intensity: 0.3
+        },
+        economy: {
+            marketVolatility: 0.06
         }
     },
     
-    // 关卡 4：寒夜双重
+    // 关卡 6：寒夜双重
     {
-        id: 4,
+        id: 6,
         name: '寒夜双重',
         moneyStart: 20.00,
-        moneyTarget: 200.00,
-        durationSec: 720,
+        moneyTarget: 250.00,  // 🟢 调整：降低目标
+        durationSec: 540,  // 🟢 调整：9分钟
         duckweedStart: 80,
-        duckweedCap: 500,
-        duckweedGrowthPerSec: 1.2,
+        duckweedCap: 450,
+        duckweedGrowthPerSec: 0.5,  // 🟢 调整：寒冷环境生长慢
         overflowFinePerSec: 2.0,
         climate: {
             cold: true,
             nightCycle: true,
-            nightRatio: 0.4
+            nightRatio: 0.4  // 40% 时间是夜晚
         },
         restrictions: {
             maxFieldDucks: 10,
-            sameTypePenalty: 0.1
+            sameTypePenalty: 0.15  // 🟢 调整：中等惩罚
         },
-        unlockDucks: ['normal', 'cleaner', 'cold_resistant'],
-        unlockReward: [],
+        unlockDucks: ['normal', 'cleaner', 'golden', 'cold_resistant', 'diet', 'night'],
+        unlockReward: ['saver'],  // 🟢 调整：完成解锁储蓄鸭
         features: [],
         featureFlags: { trash: false, chest: false, polluted: false },
-        // 🟢 [批次19] 事件系统配置
         events: {
             enabled: false,
             pool: ['trashStorm', 'coldSnap', 'marketBoom', 'inspection'],
             intensity: 0.3
+        },
+        economy: {
+            marketVolatility: 0.07
         }
     },
     
-    // 关卡 5：成本控制
+    // 关卡 7：污染环境
     {
-        id: 5,
-        name: '成本控制',
+        id: 7,
+        name: '污染环境',
         moneyStart: 25.00,
-        moneyTarget: 300.00,
-        durationSec: 600,
-        duckweedStart: 100,
-        duckweedCap: 600,
-        duckweedGrowthPerSec: 1.5,
+        moneyTarget: 300.00,  // 🟢 调整：降低目标
+        durationSec: 540,  // 🟢 调整：9分钟
+        duckweedStart: 90,
+        duckweedCap: 500,
+        duckweedGrowthPerSec: 0.7,  // 🟢 调整：中速
         overflowFinePerSec: 2.5,
         climate: {
             cold: false,
@@ -313,143 +395,121 @@ const LEVELS_STATIC = [
         },
         restrictions: {
             maxFieldDucks: 10,
-            sameTypePenalty: 0.15
+            sameTypePenalty: 0.2  // 🟢 调整：严重惩罚
         },
-        unlockDucks: ['normal', 'cleaner', 'golden', 'diet'],
-        unlockReward: ['golden', 'diet'],
+        unlockDucks: ['normal', 'cleaner', 'golden', 'cold_resistant', 'diet', 'night', 'saver'],
+        unlockReward: ['filter'],  // 🟢 调整：完成解锁过滤鸭
         features: [],
-        featureFlags: { trash: false, chest: false, polluted: false },
-        // 🟢 [批次19] 事件系统配置
+        featureFlags: { trash: false, chest: false, polluted: true },  // 🟢 调整：启用污染
         events: {
             enabled: false,
             pool: ['trashStorm', 'coldSnap', 'marketBoom', 'inspection'],
             intensity: 0.3
+        },
+        economy: {
+            marketVolatility: 0.08
         }
     },
     
-    // 关卡 6：多样性考验
+    // 关卡 8：快速成长
     {
-        id: 6,
-        name: '多样性考验',
+        id: 8,
+        name: '快速成长',
         moneyStart: 30.00,
-        moneyTarget: 400.00,
-        durationSec: 720,
-        duckweedStart: 120,
-        duckweedCap: 700,
-        duckweedGrowthPerSec: 1.8,
+        moneyTarget: 350.00,  // 🟢 调整：降低目标
+        durationSec: 600,  // 🟢 调整：10分钟
+        duckweedStart: 100,
+        duckweedCap: 550,
+        duckweedGrowthPerSec: 0.8,  // 🟢 调整：快速
         overflowFinePerSec: 3.0,
         climate: {
-            cold: true,
-            nightCycle: true,
-            nightRatio: 0.45
+            cold: false,
+            nightCycle: false,
+            nightRatio: 0
         },
         restrictions: {
             maxFieldDucks: 10,
-            sameTypePenalty: 0.2
+            sameTypePenalty: 0.2  // 🟢 调整：严重惩罚
         },
-        unlockDucks: ['normal', 'cleaner', 'golden', 'diet', 'cold_resistant'],
-        unlockReward: [],
-        features: {
-            trash: false,
-            chest: false
-        },
-        // 🟢 [批次19] 事件系统配置
+        unlockDucks: ['normal', 'cleaner', 'golden', 'cold_resistant', 'diet', 'night', 'saver', 'filter'],
+        unlockReward: ['breeder'],  // 🟢 调整：完成解锁繁殖鸭
+        features: [],
+        featureFlags: { trash: false, chest: false, polluted: false },
         events: {
-            enabled: true,  // 6关以后启用事件
+            enabled: false,
             pool: ['trashStorm', 'coldSnap', 'marketBoom', 'inspection'],
-            intensity: 0.4
+            intensity: 0.3
+        },
+        economy: {
+            marketVolatility: 0.08
         }
     },
     
-    // 关卡 7：极限压力
+    // 关卡 9：高风险高收益
     {
-        id: 7,
-        name: '极限压力',
+        id: 9,
+        name: '高风险高收益',
+        moneyStart: 35.00,
+        moneyTarget: 400.00,  // 🟢 调整：降低目标
+        durationSec: 600,  // 🟢 调整：10分钟
+        duckweedStart: 110,
+        duckweedCap: 600,
+        duckweedGrowthPerSec: 0.9,  // 🟢 调整：快速
+        overflowFinePerSec: 3.5,
+        climate: {
+            cold: false,
+            nightCycle: true,
+            nightRatio: 0.3  // 🟢 调整：30%时间夜晚
+        },
+        restrictions: {
+            maxFieldDucks: 10,
+            sameTypePenalty: 0.25  // 🟢 调整：极严重惩罚
+        },
+        unlockDucks: ['normal', 'cleaner', 'golden', 'cold_resistant', 'diet', 'night', 'saver', 'filter', 'breeder'],
+        unlockReward: ['elder'],  // 🟢 调整：完成解锁长老鸭
+        features: [],
+        featureFlags: { trash: false, chest: false, polluted: false },
+        events: {
+            enabled: true,  // 🟢 调整：启用事件
+            pool: ['trashStorm', 'coldSnap', 'marketBoom', 'inspection'],
+            intensity: 0.4
+        },
+        economy: {
+            marketVolatility: 0.1  // 🟢 调整：高波动
+        }
+    },
+    
+    // 关卡 10：综合挑战
+    {
+        id: 10,
+        name: '综合挑战',
         moneyStart: 40.00,
-        moneyTarget: 500.00,
-        durationSec: 600,
-        duckweedStart: 150,
-        duckweedCap: 800,
-        duckweedGrowthPerSec: 2.0,
+        moneyTarget: 500.00,  // 🟢 调整：降低目标
+        durationSec: 660,  // 🟢 调整：11分钟
+        duckweedStart: 120,
+        duckweedCap: 650,
+        duckweedGrowthPerSec: 1.0,  // 🟢 调整：快速
         overflowFinePerSec: 4.0,
         climate: {
             cold: true,
             nightCycle: true,
-            nightRatio: 0.5
-        },
-        restrictions: {
-            maxFieldDucks: 8,  // 减少上场数量
-            sameTypePenalty: 0.25
-        },
-        unlockDucks: ['normal', 'cleaner', 'golden', 'diet', 'cold_resistant'],
-        unlockReward: [],
-        features: {
-            trash: false,
-            chest: false
-        },
-        // 🟢 [批次19] 事件系统配置
-        events: {
-            enabled: true,
-            pool: ['trashStorm', 'coldSnap', 'marketBoom', 'inspection'],
-            intensity: 0.5
-        }
-    },
-    
-    // 关卡 8：资源稀缺
-    {
-        id: 8,
-        name: '资源稀缺',
-        moneyStart: 50.00,
-        moneyTarget: 600.00,
-        durationSec: 720,
-        duckweedStart: 180,
-        duckweedCap: 900,
-        duckweedGrowthPerSec: 2.2,
-        overflowFinePerSec: 5.0,
-        climate: {
-            cold: false,
-            nightCycle: true,
-            nightRatio: 0.4
+            nightRatio: 0.4  // 40% 时间是夜晚
         },
         restrictions: {
             maxFieldDucks: 10,
-            sameTypePenalty: 0.3
+            sameTypePenalty: 0.25  // 🟢 调整：极严重惩罚
         },
-        unlockDucks: ['normal', 'cleaner', 'golden', 'diet', 'cold_resistant'],
-        unlockReward: [],
-        features: {
-            trash: false,
-            chest: false
-        }
-    },
-    
-    // 关卡 9：终极挑战
-    {
-        id: 9,
-        name: '终极挑战',
-        moneyStart: 60.00,
-        moneyTarget: 800.00,
-        durationSec: 900,
-        duckweedStart: 200,
-        duckweedCap: 1000,
-        duckweedGrowthPerSec: 2.5,
-        overflowFinePerSec: 6.0,
-        climate: {
-            cold: true,
-            nightCycle: true,
-            nightRatio: 0.5
-        },
-        restrictions: {
-            maxFieldDucks: 8,
-            sameTypePenalty: 0.35
-        },
-        unlockDucks: ['normal', 'cleaner', 'golden', 'diet', 'cold_resistant'],
-        unlockReward: [],
-        // 🟢 [批次19] 事件系统配置
+        unlockDucks: ['normal', 'cleaner', 'golden', 'cold_resistant', 'diet', 'night', 'saver', 'filter', 'breeder', 'elder'],
+        unlockReward: ['gambler'],  // 🟢 调整：完成解锁赌徒鸭
+        features: [],
+        featureFlags: { trash: false, chest: false, polluted: false },
         events: {
-            enabled: true,
+            enabled: true,  // 🟢 调整：启用事件
             pool: ['trashStorm', 'coldSnap', 'marketBoom', 'inspection'],
             intensity: 0.5
+        },
+        economy: {
+            marketVolatility: 0.1  // 🟢 调整：高波动
         }
     },
     

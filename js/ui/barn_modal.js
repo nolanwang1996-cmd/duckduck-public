@@ -10,7 +10,7 @@ const { AUDIO } = require('../resources.js');
 const modalManager = require('./modal_manager.js');
 const { drawModalPanel } = require('./modal_panel.js');
 const { getModalTransform, setModalOpen } = require('../ui_motion.js');
-const { moveDuckToBarn, moveDuckToField, upgradeBarn, sellDuck, autoTeamSetup, getBarnUpgradeInfo, saveGame, getDuckPrice } = require('../logic.js');
+const { moveDuckToBarn, moveDuckToField, upgradeBarn, sellDuck, getBarnUpgradeInfo, saveGame, getDuckPrice } = require('../logic.js');
 const { drawPrettyButton } = require('../render.js');
 
 function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
@@ -58,21 +58,19 @@ function calculateSellPrice(duck) {
   const base = Math.max(0, buyPrice * (1 - marketBias) + marketNow * marketBias);
   
   const growth = duck.growth !== undefined ? duck.growth : (duck.age || 0);
-  let multiplier = 1.0;
+  // 🟢 使用统一的倍率计算函数
+  const { getGrowthPriceMultiplier } = require('../logic.js');
+  let multiplier = getGrowthPriceMultiplier(growth);
   
-  if (growth < 40) {
-    multiplier = 0.5;
-  } else if (growth >= 40 && growth <= 80) {
-    // 盛（40-80%）：1.45x → 唯一最佳卖点
-    multiplier = 1.45;
+  // 🟢 [批次18] U5: 卖鸭溢价（只对 prime 段：50-70%）
+  if (growth >= 50 && growth <= 70) {
     const premiumBonus = (state.meta?.upgrades?.sellPremium || 0) * 0.1;
     multiplier += premiumBonus;
-    // 🟢 [公鸭补偿] 公鸭不下蛋就要"肉价更好"
-    if (duck.type === 'male') {
-      multiplier += 0.20; // 公鸭黄金期额外 +20%
-    }
-  } else {
-    multiplier = 0.7;
+  }
+  
+  // 🟢 [公鸭补偿] 公鸭不下蛋就要"肉价更好"（只对黄金段：50-70%）
+  if (duck.type === 'male' && growth >= 50 && growth <= 70) {
+    multiplier += 0.20;
   }
   
   const price = base * multiplier;
@@ -146,8 +144,8 @@ function buildLayout(rect, tab) {
   const manageContentY = tabY + tabH + 10;
   const manageContentH = content.h - (manageContentY - content.y);
   
-  // 一键配队按钮区域（如果有）
-  const showAutoTeam = tab === 'manage' && (!state.tutorial || !state.tutorial.enabled || state.tutorial.completed);
+  // 🟢 推荐配对/一键配队暂时下线
+  const showAutoTeam = false;
   const autoSectionH = showAutoTeam ? 42 : 0;
   
   const listStartY = manageContentY + autoSectionH;
@@ -331,11 +329,7 @@ function drawBarnModal() {
     return;
   }
 
-  // 管理面板
-  // 一键配队按钮
-  if (layout.autoTeam) {
-    drawButton(layout.autoTeam, '⚡ 一键配队', true, 'cyan');
-  }
+  // 管理面板（⚡ 一键配队已下线）
 
   // 数据准备
   const all = (state.ducks || []).map((d, idx) => {
@@ -414,15 +408,7 @@ function handleBarnModalClick(x, y) {
     return true; // 扩建面板内其他区域
   }
 
-  // 管理面板
-  // 一键配队按钮
-  if (layout.autoTeam && inRect(x, y, layout.autoTeam)) {
-    if (autoTeamSetup()) {
-      AUDIO.play('btn');
-      saveGame();
-    }
-    return true;
-  }
+  // 管理面板（⚡ 一键配队已下线）
 
   // 列表点击
   const fieldMeta = hit.fieldMeta;
@@ -472,10 +458,19 @@ function handleBarnModalClick(x, y) {
         const sellInfo = calculateSellPrice(duck);
         const growth = duck.growth !== undefined ? duck.growth : (duck.age || 0);
         let stageText = '';
+        // 🟢 根据成长值设置阶段文本（与价格梯度对应）
         if (growth < 40) {
           stageText = '嫩鸭（亏损）';
-        } else if (growth >= 40 && growth <= 80) {
-          stageText = '⭐黄金出栏';
+        } else if (growth >= 40 && growth < 50) {
+          stageText = '初成（一般）';
+        } else if (growth >= 50 && growth < 55) {
+          stageText = '⭐黄金（优秀）';
+        } else if (growth >= 55 && growth < 60) {
+          stageText = '⭐黄金（最佳）';
+        } else if (growth >= 60 && growth < 70) {
+          stageText = '⭐黄金（优秀）';
+        } else if (growth >= 70 && growth <= 80) {
+          stageText = '成熟（普通）';
         } else {
           stageText = '老鸭（贬值）';
         }

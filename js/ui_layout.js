@@ -216,8 +216,9 @@ function getPopupLayout(type) {
             h = 520;
             break;
         case 'levelUp':
-            w = 320;
-            h = 380;
+            // 🟢 [修复] 升级/通关弹窗内容较多（任务进度+战术总结+三按钮），使用大弹窗避免错位溢出
+            w = screenWidth * 0.90;
+            h = screenHeight * 0.78;
             break;
         case 'livestock':
             w = 320;
@@ -599,15 +600,23 @@ function getStartLayout() {
  */
 function getLevelUpLayout() {
     const popup = getPopupLayout('levelUp');
-    
+    const btnW = 180;
+    const btnH = 56;
+    const gap = 15;
+    const x = (screenWidth - btnW) / 2;
+    const singleY = popup.py + popup.h - 70;
+    // 三按钮（下一关/重试/返回大厅）时：把第一颗按钮上移，保证都在弹窗内
+    const stackTopY = singleY - (btnH + gap) * 2;
+
     return {
         popup,
-        continueButton: {
-            x: (screenWidth - 150) / 2,
-            y: popup.py + popup.h - 70,
-            w: 150,
-            h: 48
-        }
+        btnW,
+        btnH,
+        gap,
+        // 单按钮：继续挑战
+        continueButton: { x, y: singleY, w: btnW, h: btnH },
+        // 三按钮：顶部按钮（下一关）
+        continueButtonStackTop: { x, y: stackTopY, w: btnW, h: btnH }
     };
 }
 
@@ -785,4 +794,3 @@ module.exports = {
     getBarnPopupLayout,
     getDuckTypeSelectLayout
 };
-

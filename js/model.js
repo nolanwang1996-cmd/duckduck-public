@@ -30,6 +30,13 @@ let state = {
         egg_golden: 0,    // 黄金鸭蛋（未来扩展：duck_meat, duck_feather等）
     },
     inventory: { net: 1, firefly: 0, potion: 0, nuke: 0, seed: 0, fodder_sos: 0 },
+    // 🟢 [补给扩展] buff 状态
+    buffs: {
+        growthBoostTimer: 0,
+        growthMultiplier: 1.0,
+        growthAcc: 0,
+        harvestBotTimer: 0
+    },
     plants: [], overflowPlants: 0, ducks: [], drifters: [], hasBarrier: false,
     // 🟢 [修复] 记录每只鸭的购买价格
     duckBuyPrice: {},
@@ -49,13 +56,16 @@ let state = {
     nightCycleDuration: 3600,  // 一个完整周期（60秒 = 3600帧）
     wasNight: false,  // 🟢 [性能优化] 记录上一帧的夜晚状态，用于检测切换
     // 🟢 [批次14] 解锁的鸭子类型
-    unlockedDuckTypes: ['normal', 'cleaner'],  // 初始解锁
+    unlockedDuckTypes: ['normal'],  // 初始解锁
     showRank: false, rankTab: 'friend', showGuide: false, guideScroll: 0,
     rankScroll: 0, popupScroll: 0,
     showWarehouse: false, showLivestock: false, showBag: false, showDogMenu: false, showBarn: false, showDuckTypeSelect: false,
     // 🟢 [批次D] 补给系统（Shop/Bag/Gear）统一入口
     showSupply: false,
     supplyTab: 'shop', // 'shop' | 'bag' | 'gear'
+    supplyShopPage: 0,
+    supplyNotice: { text: '', type: 'info', expires: 0 },
+    supplyShopPage: 0,
     // ✅ [战术卡牌买鸭系统] 买鸭弹窗状态
     shopUI: {
         open: false,
@@ -89,10 +99,13 @@ let state = {
     // 🟢 [环境系统] 统一环境状态
     env: {
         timeOfDay: 'day',  // 'day' | 'night'
-        weather: 'normal',  // 'normal' | 'cold' | 'heat' | 'fog'
+        weather: 'normal',  // 'normal' | 'cold' | 'heat' | 'fog' | 'drought'
         water: 'normal',   // 'normal' | 'polluted'
-        intensity: 1.0      // 环境强度（用于缩放惩罚）
+        intensity: 1.0,     // 环境强度（用于缩放惩罚）
+        wind: false         // 🟢 [风系统] 是否有风
     },
+    // 🟢 [季节系统] 当前季节
+    currentSeason: 'spring',  // 'spring' | 'summer' | 'autumn' | 'winter'
     // 🟢 [批次20] 调试面板
     showDebug: false,
     audit: [],  // 经济审计记录
@@ -104,7 +117,7 @@ let state = {
     },
     // 🟢 [批次23] 图鉴系统
     dex: {
-        discoveredTypes: ['normal', 'cleaner']  // 已发现的鸭子类型（默认已发现基础类型）
+        discoveredTypes: ['normal']  // 已发现的鸭子类型（默认已发现基础类型）
     },
     // 🟢 [批次23] 任务系统
     quests: {
@@ -158,7 +171,11 @@ let state = {
         nextUpdate: 2700,     // 下次刷新倒计时 (45秒 * 60帧)
         nextTrendHint: '',    // 下期预告
         tickerOffset: 0       // 播报滚动偏移
+        ,
+        lockTimer: 0,
+        locked: false
     },
+    decayPausedTimer: 0,       // 🧊 冷冻包暂停腐烂倒计时
     // 🟢 [新增] 腐烂系统计时器
     decayTimer: 900,          // 腐烂倒计时 (15秒 * 60帧)
     warehouseShake: 0,        // 仓库按钮抖动
@@ -247,7 +264,16 @@ function isInLotusProtectionZone(x, y, radius = 0) {
 }
 
 function spawnPlants(n) { 
+    const maxVisible = Number(CONF.MAX_VISIBLE_COUNT || 1200) || 1200;
+    if (!state.overflowPlants) state.overflowPlants = 0;
+    let spawned = 0;
     for(let i=0;i<n;i++) {
+        // 🟢 [性能优化] 屏幕可见浮萍上限：超过上限后转为 overflowPlants 计数，避免 plants 数组无限膨胀
+        if (state.plants.length >= maxVisible) {
+            state.overflowPlants++;
+            continue;
+        }
+
         let attempts = 0;
         let plant = null;
         // 🟢 [荷叶保护区域] 浮萍生成时避开荷叶保护区域
@@ -262,8 +288,10 @@ function spawnPlants(n) {
         
         if (plant) {
             state.plants.push(plant);
+            spawned++;
         }
     }
+    if (spawned > 0) state._plantsVersion = (state._plantsVersion || 0) + 1;
 }
 function spawnParticle(x, y, c) { state.particles.push(new Particle(x, y, c)); }
 function spawnFloatText(t,x,y,s,c) { 
@@ -276,6 +304,7 @@ function showMsg(t) {
     const toastId = `toast_${Date.now()}_${Math.random()}`;
     const { createToast } = require('./ui_motion.js');
     createToast(toastId);
+    state.notifications = []; // 清理旧提示，避免消息堆叠
     state.notifications.push({text:t, life:80, toastId: toastId}); 
 }
 
@@ -1938,7 +1967,8 @@ class Duck {
             this.eatenDuckweed++;
             let growthFactor = CONF.GROWTH_FACTOR || 0.5;
             let growthMultiplier = effective.growth;
-            this.growth = Math.min(100, Math.max(0, this.eatenDuckweed * growthFactor * growthMultiplier));
+            // 🟢 [修复] 成长值按“增量”累计，避免跨关卡/重载后因 eatenDuckweed 归零导致成长被重置
+            this.growth = Math.min(100, Math.max(0, (this.growth || 0) + (growthFactor * growthMultiplier)));
             if (this.growth < 40) this.ageStage = 'young';
             else if (this.growth <= 80) this.ageStage = 'prime';
             else this.ageStage = 'old';

@@ -290,18 +290,8 @@ function drawDecorDucks(s) {
         ctx.fill();
         ctx.restore();
         
-        // 3. 鸭子
+        // 3. 倒影（简化版，先绘制以保证在鸭子之下）
         const img = (IMG.duckSprites && IMG.duckSprites[du.type]) || IMG.duck;
-        if (img && img.complete) {
-            const size = du.size;
-            ctx.save();
-            ctx.translate(du.x, du.y + bob);
-            ctx.scale(du.dir, 1);
-            drawSafe(img, -size / 2, -size / 2, size, size);
-            ctx.restore();
-        }
-        
-        // 4. 倒影（简化版）
         ctx.save();
         const reflectionY = du.y + 25 + bob * 0.22;
         ctx.globalAlpha = 0.25;
@@ -313,6 +303,16 @@ function drawDecorDucks(s) {
             drawSafe(img, -size / 2, -size / 2, size, size);
         }
         ctx.restore();
+
+        // 4. 鸭子
+        if (img && img.complete) {
+            const size = du.size;
+            ctx.save();
+            ctx.translate(du.x, du.y + bob);
+            ctx.scale(du.dir, 1);
+            drawSafe(img, -size / 2, -size / 2, size, size);
+            ctx.restore();
+        }
     }
     ctx.restore();
 }
@@ -377,112 +377,47 @@ function drawCornerHud() {
 
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(255,255,255,0.80)';
-    ctx.fillText(`💎${state.warehouse?.swan_egg || 0}`, x + hudW - 14, baseline);
+    // 使用图片显示黄金鸭蛋（天鹅蛋）
+    const diamondCount = state.warehouse?.egg_golden || state.warehouse?.swan_egg || 0;
+    const diamondIconSize = 16;
+    const diamondIconX = x + hudW - 14 - (diamondCount.toString().length * 7) - diamondIconSize - 2;
+    const diamondIconY = baseline - diamondIconSize / 2;
+    if (IMG.icon_g_egg && IMG.icon_g_egg.complete) {
+        drawSafe(IMG.icon_g_egg, diamondIconX, diamondIconY, diamondIconSize, diamondIconSize);
+    } else {
+        ctx.fillText("💎", diamondIconX, baseline);
+    }
+    ctx.fillText(`${diamondCount}`, x + hudW - 14, baseline);
     ctx.restore();
 }
 
 function drawMainCTA(s) {
-    // 文案：简化（不再显示大厅大标题/长文案）
-    let btnText = '开始挑战';
-    const hasProgress = (state.levelIndex !== undefined && state.levelIndex >= 0) || (state.money > CONF.INIT_MONEY);
-    if (hasProgress) btnText = '继续挑战';
-
-    // 🟢 [呼吸动效] 恢复呼吸动画
     const t = s.frame / 60;
     const breathTarget = 1 + 0.03 * Math.sin(t * 2.2);
     const pulse = animValue('lobby_cta_pulse', breathTarget, 0.18);
 
-    // 🟢 [新样式] 根据设计稿尺寸（750px）缩放
     const scale = screenWidth / 750;
-    
-    // 🟢 [缩小30%] 固定尺寸：width: 236px * 2 * 0.7 = 330.4px, height: 60px * 2 * 0.7 = 84px
-    const baseWidth = 236 * 2 * 0.7;
-    const baseHeight = 60 * 2 * 0.7;
+    const baseWidth = 236 * 2 * 1.68; // 再放大20%（1.4 * 1.2 = 1.68）
+    const baseHeight = 60 * 2 * 1.68; // 再放大20%（1.4 * 1.2 = 1.68）
     const baseW = Math.floor(baseWidth * scale);
     const baseH = Math.floor(baseHeight * scale);
-    
-    // 🟢 [呼吸动效] 应用脉冲效果
-    const w = Math.floor(baseW * pulse);
-    const h = Math.floor(baseH * pulse);
-    
-    // 🟢 [新样式] padding: 12px 76px (上下12px，左右76px) - 放大2倍后缩小30%
-    const paddingTop = Math.floor(12 * 2 * 0.7 * scale);
-    const paddingBottom = Math.floor(12 * 2 * 0.7 * scale);
-    const paddingLeft = Math.floor(76 * 2 * 0.7 * scale);
-    const paddingRight = Math.floor(76 * 2 * 0.7 * scale);
-    
-    // 🟢 [新样式] border-radius: 16px - 放大2倍后缩小30%
-    const baseR = Math.floor(16 * 2 * 0.7 * scale);
-    const r = Math.floor(baseR * pulse);
-    
-    // 居中按钮（考虑脉冲效果）
+
+    const w = Math.max(64, Math.floor(baseW * pulse));
+    const h = Math.max(48, Math.floor(baseH * pulse));
     const x = Math.floor((screenWidth - w) / 2);
-    const y = Math.floor(topOffset + screenHeight * 0.52 + 100); // 🟢 下移100px
+    const y = Math.floor(topOffset + screenHeight * 0.52 + 100 - 150); // 位置上移150px
 
+    // 🟢 [优化] 只在图片完全加载后才绘制，避免黄色背景闪烁
+    const img = IMG.start_game;
+    if (!img || !img.complete || img.width <= 0 || img.height <= 0) {
+        // 如果图片未加载，不绘制任何内容，避免黄色占位背景闪烁
+        s.hit.cta = null; // 清除点击区域
+        return;
+    }
+    
     ctx.save();
-    
-    // 🟢 [新样式] 背景色：#ECA944
-    ctx.fillStyle = '#ECA944';
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
-    ctx.fill();
-
-    // 🟢 [新样式] border: 1px solid #967310 - 放大2倍后缩小30%
-    ctx.strokeStyle = '#967310';
-    ctx.lineWidth = Math.floor(1 * 2 * 0.7 * scale);
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
-    ctx.stroke();
-
-    // 🟢 [新样式] box-shadow: inset -2px -2px 4px rgba(148, 30, 30, 0.33) - 放大2倍后缩小30%
-    // Canvas没有直接的内阴影，使用裁剪区域模拟内阴影效果
-    const insetShadowX = Math.floor(-2 * 2 * 0.7 * scale);
-    const insetShadowY = Math.floor(-2 * 2 * 0.7 * scale);
-    const insetShadowBlur = Math.floor(4 * 2 * 0.7 * scale);
-    
-    // 保存当前状态并设置裁剪区域（按钮内部）
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
-    ctx.clip();
-    
-    // 创建内阴影：从左上角（-2px, -2px）开始，模糊4px - 放大2倍后缩小30%
-    const shadowOffsetX = Math.floor(-2 * 2 * 0.7 * scale);
-    const shadowOffsetY = Math.floor(-2 * 2 * 0.7 * scale);
-    
-    // 使用径向渐变创建内阴影效果
-    const shadowCenterX = x + shadowOffsetX;
-    const shadowCenterY = y + shadowOffsetY;
-    const shadowRadius = insetShadowBlur * 2;
-    
-    const radialGradient = ctx.createRadialGradient(
-        shadowCenterX, shadowCenterY, 0,
-        shadowCenterX, shadowCenterY, shadowRadius
-    );
-    radialGradient.addColorStop(0, 'rgba(148, 30, 30, 0.33)');
-    radialGradient.addColorStop(0.5, 'rgba(148, 30, 30, 0.2)');
-    radialGradient.addColorStop(1, 'transparent');
-    
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.fillStyle = radialGradient;
-    ctx.fillRect(x, y, w, h);
-    
-    ctx.restore();
-
-    // 🟢 [新样式] 文字位置：考虑内边距（padding）
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const contentHeight = h - paddingTop - paddingBottom;
-    const textY = y + paddingTop + contentHeight / 2;
-    
-    // 文字样式 - 放大2倍后缩小30%
-    ctx.shadowColor = 'transparent';
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
-    ctx.font = `900 ${Math.floor(28 * 2 * 0.7 * scale)}px Arial`;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(btnText, x + w / 2, textY);
-    
+    // 移除底层阴影
+    drawSafe(img, x, y, w, h);
     ctx.restore();
 
     s.hit.cta = { x: x, y: y, w: w, h: h, cx: x + w / 2, cy: y + h / 2 };
@@ -619,10 +554,18 @@ function drawTopSection() {
     ctx.fillStyle = UI_COLORS.uiText;
     ctx.fillText(coinText, coinX + toScreen(40), walletY);
     
-    // 钻石（如果有）
-    const diamondText = `💎${state.warehouse?.swan_egg || 0}`;
+    // 钻石（如果有）- 使用图片显示
+    const diamondCount = state.warehouse?.egg_golden || state.warehouse?.swan_egg || 0;
+    const diamondIconSize = 18;
     const diamondX = screenWidth / 2 + toScreen(100);
-    ctx.fillText(diamondText, diamondX, walletY);
+    const diamondIconX = diamondX - (diamondCount.toString().length * 8) - diamondIconSize - 2;
+    const diamondIconY = walletY - diamondIconSize / 2;
+    if (IMG.icon_g_egg && IMG.icon_g_egg.complete) {
+        drawSafe(IMG.icon_g_egg, diamondIconX, diamondIconY, diamondIconSize, diamondIconSize);
+    } else {
+        ctx.fillText("💎", diamondIconX, walletY);
+    }
+    ctx.fillText(`${diamondCount}`, diamondX, walletY);
     
     ctx.restore();
 }

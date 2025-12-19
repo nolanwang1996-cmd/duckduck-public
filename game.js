@@ -51,27 +51,27 @@ function updateDuckweedSystem() {
         // 🟢 [修复] 确保 cap 与 densityCap 一致
         let cap = state.levelConfig ? (state.levelDuckweedCap || CONF.DENSITY_CAP || 200)
                                     : (CONF.DENSITY_CAP || 200);
-        let count = state.plants.length;
-        state.overflowPlants = Math.max(0, count - cap);
+        // 🟢 [修复] overflowPlants 作为“不可见浮萍计数”，不应在这里用 cap 覆盖
+        let count = state.plants.length + (state.overflowPlants || 0);
         
         // 计算密度百分比
         const density = count / cap;
         
-        // 🟢 [任务⑮] 进入危险区（>80%）：触发 DangerState
-        if (density > 0.8) {
+        // 🟢 [任务⑮] 进入危险区（>=100%）：触发 DangerState
+        if (density >= 1.0) { // 🟢 罚款阈值改为100%：从0.8改为1.0
             if (!state.dangerState) {
                 state.dangerState = {
                     active: true,
                     startTime: state.frameCount,
                     warningShown: false
                 };
-                showMsg("⚠️ 危险！浮萍密度超过80%！");
+                showMsg("⚠️ 危险！浮萍密度达到100%！");
                 vibrate('heavy');
             }
             
             const dangerDuration = (state.frameCount - state.dangerState.startTime) / 60; // 秒
             
-            // 持续 5 秒仍 >80% 才罚款
+            // 持续 5 秒仍 >=100% 才罚款
             if (dangerDuration >= 5 && state.frameCount % 60 === 0) {
                 let fine = state.levelOverflowFinePerSec || 0;
                 if (fine > 0 && state.money >= fine) {
@@ -89,7 +89,7 @@ function updateDuckweedSystem() {
                 }
             }
             
-            // 持续 10 秒仍 >80% 才判失败（或进入更重惩罚）
+            // 持续 10 秒仍 >=100% 才判失败（或进入更重惩罚）
             if (dangerDuration >= 10) {
                 // 进入严重惩罚阶段
                 if (!state.dangerState.critical) {
@@ -100,7 +100,7 @@ function updateDuckweedSystem() {
                 // 可以在这里添加更重的惩罚，比如每2秒罚款一次
             }
         } else {
-            // 密度降回80%以下，解除危险状态
+            // 密度降回100%以下，解除危险状态
             if (state.dangerState) {
                 state.dangerState = null;
                 showMsg("✅ 危险解除！");
@@ -243,59 +243,63 @@ if (typeof wx !== 'undefined') {
 state.screen = 'lobby';
 state.scene = 'start';
 
-doLogin(getStartBtnRect(), () => {
-    // 🟢 [大厅重做] 默认进入大厅
-    state.scene = 'start';
-    gotoScreen('lobby');
-    loadSave();
-    initAds(); // 🟢 初始化广告
-    if (state.plants.length < 5) for(let i=0; i<CONF.INIT_PLANTS; i++) state.plants.push(new Plant());
-    // 🟢 [鸭棚系统] 初始化时创建鸭子，默认放入水面（游戏开始时需要）
-    if (state.ducks.length === 0) {
-        let initCount = Math.min(CONF.INIT_DUCKS || 2, CONF.MAX_FIELD_DUCKS);
-        for(let i=0; i<initCount; i++) {
-            let duck = new Duck(null, { type: 'cleaner' }); // 🟢 [资源重构] 默认生成新鸭（避免"看起来没换"）
-            duck.onField = true; // 初始化时的鸭子放入水面
-            duck.buyPrice = CONF.DUCK_COST || 5;
-            state.ducks.push(duck);
-        }
-    }
-});
-
-// 🟢 [修复黑屏] 如果用户已登录，立即执行初始化
-if (state.avatarUrl) {
-    state.scene = 'start';
-    gotoScreen('lobby');
-    loadSave();
-    initAds();
-    if (state.plants.length < 5) for(let i=0; i<CONF.INIT_PLANTS; i++) state.plants.push(new Plant());
-    if (state.ducks.length === 0) {
-        let initCount = Math.min(CONF.INIT_DUCKS || 2, CONF.MAX_FIELD_DUCKS);
-        for(let i=0; i<initCount; i++) {
-            let duck = new Duck(null, { type: 'cleaner' });
-            duck.onField = true;
-            duck.buyPrice = CONF.DUCK_COST || 5;
-            state.ducks.push(duck);
-        }
+// ✅ 启动时不再强制创建 createUserInfoButton（它会触发微信底层 insertTextView/parent not found 崩溃）
+// 需要登录时再从大厅入口触发 doLogin
+state.scene = 'start';
+gotoScreen('lobby');
+loadSave();
+initAds(); // 🟢 初始化广告
+if (state.plants.length < 5) for(let i=0; i<CONF.INIT_PLANTS; i++) state.plants.push(new Plant());
+// 🟢 [鸭棚系统] 初始化时创建鸭子，默认放入水面（游戏开始时需要）
+if (state.ducks.length === 0) {
+    let initCount = Math.min(CONF.INIT_DUCKS || 2, CONF.MAX_FIELD_DUCKS);
+    for(let i=0; i<initCount; i++) {
+        let duck = new Duck(null, { type: 'normal' });
+        duck.onField = true; // 初始化时的鸭子放入水面
+        duck.buyPrice = CONF.DUCK_COST || 5;
+        state.ducks.push(duck);
     }
 }
 
 function loop() {
     if (!ctx) return;
     
+    // 🧪 [自动化测试] 测试循环（内嵌版本，无需 require）
+    // 从全局存储中获取 testLoop
+    try {
+        const globalStore = typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : (typeof globalThis !== 'undefined' ? globalThis : {}));
+        if (globalStore._testFunctions && globalStore._testFunctions.testLoop) {
+            globalStore._testFunctions.testLoop();
+        }
+    } catch (e) {
+        // 忽略错误
+    }
+    
     try {
         // 🟢 [Screen Router] 根据 state.screen 路由到对应的屏幕模块
         switch (state.screen) {
             case 'lobby':
                 // 大厅屏幕：只绘制，不更新游戏逻辑
-                drawLobbyScreen();
+                try {
+                    drawLobbyScreen();
+                } catch (e) {
+                    handleViewError(e, 'drawLobbyScreen');
+                }
                 requestAnimationFrame(loop);
                 return;
                 
             case 'game':
                 // 游戏屏幕：更新和绘制游戏逻辑
-                updateGameScreen();
-                drawGameScreen();
+                try {
+                    updateGameScreen();
+                } catch (e) {
+                    handleViewError(e, 'updateGameScreen');
+                }
+                try {
+                    drawGameScreen();
+                } catch (e) {
+                    handleViewError(e, 'drawGameScreen');
+                }
                 // 检查游戏结束
                 if (state.money < 0 && state.scene !== 'gameover') {
                     state.scene = 'gameover';
@@ -307,8 +311,12 @@ function loop() {
                 
             case 'collection':
                 // 图鉴屏幕：更新和绘制图鉴
-                updateCollectionScreen();
-                drawCollectionScreen();
+                try {
+                    updateCollectionScreen();
+                    drawCollectionScreen();
+                } catch (e) {
+                    handleViewError(e, 'collectionScreen');
+                }
                 requestAnimationFrame(loop);
                 return;
                 
@@ -335,6 +343,17 @@ function loop() {
                         requestAnimationFrame(loop);
                         return;
                     } else if (state.scene === 'start' || !state.scene) {
+                        // 🟢 [修复] 如果正在游戏中（有进度），不要因为 scene=start 就退回大厅
+                        // 检查是否有游戏进度（levelIndex 或 money）
+                        const hasProgress = (state.levelIndex !== undefined && state.levelIndex >= 0) || 
+                                          (state.money !== undefined && state.money > 0);
+                        if (hasProgress && state.screen === 'game') {
+                            // 有进度且 screen=game，说明是继续游戏，修复 scene 而不是退回大厅
+                            console.warn(`[Screen Router] 检测到游戏进度但 scene=start，修复 scene 为 playing`);
+                            state.scene = 'playing';
+                            requestAnimationFrame(loop);
+                            return;
+                        }
                         console.warn(`[Screen Router] screen 无效且 scene=start，修复为 lobby`);
                         state.screen = 'lobby';
                         requestAnimationFrame(loop);
@@ -348,19 +367,645 @@ function loop() {
                 return;
         }
     } catch (error) {
-        // 🟢 [修复视图错误] 捕获绘制错误，避免崩溃
-        // 微信小程序的视图错误通常是异步的，不影响游戏逻辑
-        if (error && error.errMsg && (error.errMsg.includes('not found') || error.errMsg.includes('parent'))) {
-            // 忽略视图节点相关的错误，这些是微信小程序底层的问题
-            console.warn('[Game Loop] 视图节点错误（已忽略）:', error.errMsg);
-        } else {
-            // 其他错误需要记录
-            console.error('[Game Loop] 绘制错误:', error);
-        }
+        handleViewError(error, 'loop');
         // 继续游戏循环
         requestAnimationFrame(loop);
     }
 }
+
+// 🟢 [修复视图错误] 统一的视图错误处理函数
+function handleViewError(error, context) {
+    // 微信小程序的视图错误通常是异步的，不影响游戏逻辑
+    const errorMsg = error?.errMsg || error?.message || String(error) || '';
+    const errorStr = errorMsg.toLowerCase();
+    
+    // 检查是否是视图节点相关的错误
+    const isViewError = errorStr.includes('not found') || 
+                       errorStr.includes('parent') || 
+                       errorStr.includes('inserttextview') ||
+                       errorStr.includes('updatetextview') ||
+                       errorStr.includes('insertimageview') ||
+                       errorStr.includes('updateimageview') ||
+                       errorStr.includes('systemerror') ||
+                       errorStr.includes('appservicesdkscripterror');
+    
+    if (isViewError) {
+        // 忽略视图节点相关的错误，这些是微信小程序底层的问题
+        // 只在第一次或每10秒输出一次警告，避免刷屏
+        if (!handleViewError._lastLogTime || Date.now() - handleViewError._lastLogTime > 10000) {
+            handleViewError._lastLogTime = Date.now();
+            // 静默处理，不输出到控制台，避免干扰
+            // console.warn(`[Game Loop] 视图节点错误（已忽略）[${context}]:`, errorMsg.substring(0, 100));
+        }
+        // 返回 true 表示错误已被处理
+        return true;
+    } else {
+        // 其他错误需要记录
+        console.error(`[Game Loop] 错误 [${context}]:`, error);
+        return false;
+    }
+}
+
+// 🧪 [自动化测试] 直接在 game.js 中实现，避免 require 问题
+(function() {
+    // 测试配置
+    // 提示：如果控制台无法调用 enableTestMode，可以在这里直接设置 enabled: true 来启用测试
+    const TEST_CONFIG = {
+        enabled: false,  // true = 启用测试模式，false = 禁用测试模式（已注释，用于真人测试）
+        crashDetection: true,
+        stateCheckpoints: true,
+        logErrors: true,
+        maxFrames: 10000,
+        checkInterval: 60,
+        autoRecover: true,
+        // 🐵 Monkey Test 配置
+        monkeyTest: {
+            enabled: false,  // true = 启用自动点击，false = 禁用（已注释，用于真人测试）
+            clickInterval: 30,  // 每30帧点击一次（约0.5秒）
+            clickCount: 0,  // 已点击次数
+            maxClicks: 1000,  // 最大点击次数（0 = 无限制）
+            smartClick: true,  // true = 智能点击（优先点击按钮和可交互元素），false = 完全随机
+            avoidEdges: true,  // true = 避免点击屏幕边缘，false = 可以点击边缘
+        }
+    };
+    
+    // 测试状态
+    let testState = {
+        frameCount: 0,
+        crashCount: 0,
+        lastCheckpoint: null,
+        errorLog: [],
+        stateHistory: [],
+        crashHistory: [],
+        // 🐵 Monkey Test 状态
+        monkeyTest: {
+            lastClickFrame: 0,
+            clickHistory: [],
+            smartClickAreas: []  // 智能点击区域（按钮、可交互元素等）
+        }
+    };
+    
+    // 创建检查点
+    function createCheckpoint(name) {
+        if (!TEST_CONFIG.stateCheckpoints) return;
+        const checkpoint = {
+            name,
+            frame: state.frameCount || 0,
+            timestamp: Date.now(),
+            state: {
+                screen: state.screen,
+                scene: state.scene,
+                levelIndex: state.levelIndex,
+                money: state.money,
+                ducksCount: state.ducks ? state.ducks.length : 0,
+                plantsCount: state.plants ? state.plants.length : 0,
+            }
+        };
+        testState.lastCheckpoint = checkpoint;
+        testState.stateHistory.push(checkpoint);
+        if (testState.stateHistory.length > 100) testState.stateHistory.shift();
+    }
+    
+    // 检测崩溃
+    function detectCrash() {
+        if (!TEST_CONFIG.crashDetection) return false;
+        const issues = [];
+        
+        if (state.scene === 'playing' && state.screen !== 'game') {
+            issues.push(`状态不匹配: scene=playing 但 screen=${state.screen}`);
+        }
+        if (state.money !== undefined && (isNaN(state.money) || !isFinite(state.money))) {
+            issues.push(`money 异常: ${state.money}`);
+        }
+        if (state.ducks && !Array.isArray(state.ducks)) {
+            issues.push(`ducks 不是数组`);
+        }
+        if (state.plants && !Array.isArray(state.plants)) {
+            issues.push(`plants 不是数组`);
+        }
+        if (state.scene === 'playing' && !state.levelConfig) {
+            issues.push(`游戏进行中但 levelConfig 不存在`);
+        }
+        if (testState.lastCheckpoint) {
+            const lastScreen = testState.lastCheckpoint.state.screen;
+            const lastScene = testState.lastCheckpoint.state.scene;
+            if (lastScreen === 'game' && lastScene === 'playing' && 
+                (state.screen !== 'game' || state.scene !== 'playing')) {
+                issues.push(`意外的屏幕切换: ${lastScreen}/${lastScene} -> ${state.screen}/${state.scene}`);
+            }
+        }
+        
+        if (issues.length > 0) {
+            const crashInfo = {
+                frame: state.frameCount || 0,
+                timestamp: Date.now(),
+                issues,
+                state: {
+                    screen: state.screen,
+                    scene: state.scene,
+                    levelIndex: state.levelIndex,
+                    money: state.money,
+                },
+                lastCheckpoint: testState.lastCheckpoint
+            };
+            testState.crashCount++;
+            testState.crashHistory.push(crashInfo);
+            if (testState.crashHistory.length > 50) testState.crashHistory.shift();
+            
+            console.error(`[崩溃检测] ❌ 检测到 ${issues.length} 个问题:`, issues);
+            console.error(`[崩溃检测] 崩溃信息:`, crashInfo);
+            return true;
+        }
+        return false;
+    }
+    
+    // 自动恢复
+    function autoRecover() {
+        if (!TEST_CONFIG.autoRecover) return false;
+        if (testState.lastCheckpoint) {
+            if (state.scene === 'playing' && state.screen !== 'game') {
+                console.warn(`[自动恢复] 修复 screen: ${state.screen} -> game`);
+                state.screen = 'game';
+                return true;
+            }
+            if (state.screen === 'game' && state.scene !== 'playing' && testState.lastCheckpoint.state.scene === 'playing') {
+                console.warn(`[自动恢复] 修复 scene: ${state.scene} -> playing`);
+                state.scene = 'playing';
+                return true;
+            }
+        }
+        return false;
+    }
+    
+    // 记录错误
+    function logError(error, context) {
+        if (!TEST_CONFIG.logErrors) return;
+        const errorInfo = {
+            frame: state.frameCount || 0,
+            timestamp: Date.now(),
+            error: error.message || String(error),
+            stack: error.stack,
+            context,
+            state: {
+                screen: state.screen,
+                scene: state.scene,
+                levelIndex: state.levelIndex
+            }
+        };
+        testState.errorLog.push(errorInfo);
+        if (testState.errorLog.length > 200) testState.errorLog.shift();
+        console.error(`[错误日志] ${context}:`, errorInfo);
+    }
+    
+    // 🐵 Monkey Test: 执行自动点击
+    function performMonkeyClick() {
+        if (!TEST_CONFIG.monkeyTest.enabled) return;
+        if (TEST_CONFIG.monkeyTest.maxClicks > 0 && 
+            TEST_CONFIG.monkeyTest.clickCount >= TEST_CONFIG.monkeyTest.maxClicks) {
+            console.log(`[Monkey Test] ✅ 达到最大点击次数 ${TEST_CONFIG.monkeyTest.maxClicks}，停止点击`);
+            TEST_CONFIG.monkeyTest.enabled = false;
+            return;
+        }
+        
+        const { screenWidth, screenHeight } = require('./js/env.js');
+        let x, y;
+        
+        // 智能点击：优先点击按钮和可交互元素
+        if (TEST_CONFIG.monkeyTest.smartClick && testState.monkeyTest.smartClickAreas.length > 0) {
+            // 80% 概率点击智能区域，20% 概率随机点击
+            if (Math.random() < 0.8) {
+                const area = testState.monkeyTest.smartClickAreas[
+                    Math.floor(Math.random() * testState.monkeyTest.smartClickAreas.length)
+                ];
+                // 在区域内随机点击
+                x = area.x + Math.random() * area.w;
+                y = area.y + Math.random() * area.h;
+            } else {
+                // 随机点击
+                const margin = TEST_CONFIG.monkeyTest.avoidEdges ? 50 : 0;
+                x = margin + Math.random() * (screenWidth - margin * 2);
+                y = margin + Math.random() * (screenHeight - margin * 2);
+            }
+        } else {
+            // 完全随机点击
+            const margin = TEST_CONFIG.monkeyTest.avoidEdges ? 50 : 0;
+            x = margin + Math.random() * (screenWidth - margin * 2);
+            y = margin + Math.random() * (screenHeight - margin * 2);
+        }
+        
+        // 模拟触摸事件
+        try {
+            const inputHandler = require('./js/input_handler.js');
+            const handleTouchStart = inputHandler.handleTouchStart;
+            
+            if (handleTouchStart && typeof handleTouchStart === 'function') {
+                // 创建模拟触摸事件
+                const mockEvent = {
+                    touches: [{
+                        clientX: x,
+                        clientY: y
+                    }]
+                };
+                
+                handleTouchStart(mockEvent);
+                
+                // 记录点击
+                TEST_CONFIG.monkeyTest.clickCount++;
+                testState.monkeyTest.lastClickFrame = testState.frameCount;
+                testState.monkeyTest.clickHistory.push({
+                    frame: testState.frameCount,
+                    x: Math.round(x),
+                    y: Math.round(y),
+                    timestamp: Date.now()
+                });
+                
+                // 限制历史记录长度
+                if (testState.monkeyTest.clickHistory.length > 100) {
+                    testState.monkeyTest.clickHistory.shift();
+                }
+                
+                if (TEST_CONFIG.monkeyTest.clickCount % 50 === 0) {
+                    console.log(`[Monkey Test] 🐵 已点击 ${TEST_CONFIG.monkeyTest.clickCount} 次`);
+                }
+            } else {
+                // 只在第一次失败时警告，避免刷屏
+                if (TEST_CONFIG.monkeyTest.clickCount === 0) {
+                    console.warn('[Monkey Test] ⚠️ 无法获取 handleTouchStart 函数，请检查 input_handler.js 是否已导出');
+                }
+            }
+        } catch (e) {
+            logError(e, 'monkey click');
+        }
+    }
+    
+    // 🐵 Monkey Test: 更新智能点击区域
+    function updateSmartClickAreas() {
+        if (!TEST_CONFIG.monkeyTest.smartClick) return;
+        
+        testState.monkeyTest.smartClickAreas = [];
+        
+        try {
+            const { getRightIconLayout, getBottomControlsLayout, getTopHudLayout } = require('./js/ui_layout.js');
+            
+            // 右侧按钮
+            if (state.screen === 'game' && state.scene === 'playing') {
+                const icons = getRightIconLayout();
+                if (icons.barn) testState.monkeyTest.smartClickAreas.push(icons.barn);
+                if (icons.shop) testState.monkeyTest.smartClickAreas.push(icons.shop);
+                if (icons.quest) testState.monkeyTest.smartClickAreas.push(icons.quest);
+                if (icons.settings) testState.monkeyTest.smartClickAreas.push(icons.settings);
+                
+                // 底部控制栏
+                const bottom = getBottomControlsLayout();
+                if (bottom.combinedBar) {
+                    testState.monkeyTest.smartClickAreas.push({
+                        x: bottom.combinedBar.x,
+                        y: bottom.combinedBar.y,
+                        w: bottom.combinedBar.w,
+                        h: bottom.combinedBar.h
+                    });
+                }
+            }
+            
+            // 大厅按钮
+            if (state.screen === 'lobby') {
+                const { getStartLayout } = require('./js/ui_layout.js');
+                const start = getStartLayout();
+                if (start.startButton) {
+                    testState.monkeyTest.smartClickAreas.push(start.startButton);
+                }
+            }
+        } catch (e) {
+            // 忽略错误
+        }
+    }
+    
+    // 测试主循环
+    function testLoop() {
+        if (!TEST_CONFIG.enabled) return;
+        testState.frameCount++;
+        
+        // 🐵 Monkey Test: 执行自动点击
+        if (testState.frameCount - testState.monkeyTest.lastClickFrame >= TEST_CONFIG.monkeyTest.clickInterval) {
+            performMonkeyClick();
+        }
+        
+        // 🐵 Monkey Test: 更新智能点击区域（每10帧更新一次）
+        if (testState.frameCount % 10 === 0) {
+            updateSmartClickAreas();
+        }
+        
+        if (testState.frameCount % TEST_CONFIG.checkInterval === 0) {
+            createCheckpoint(`frame_${testState.frameCount}`);
+            if (detectCrash()) {
+                if (autoRecover()) {
+                    console.log(`[自动恢复] ✅ 已尝试恢复，继续测试`);
+                }
+            }
+        }
+        
+        if (testState.frameCount >= TEST_CONFIG.maxFrames) {
+            console.log(`[测试完成] 达到最大帧数 ${TEST_CONFIG.maxFrames}`);
+            TEST_CONFIG.enabled = false;
+        }
+    }
+    
+    // 生成报告
+    function generateTestReport() {
+        const report = {
+            totalFrames: testState.frameCount,
+            crashCount: testState.crashCount,
+            errorCount: testState.errorLog.length,
+            crashes: testState.crashHistory.slice(-10),
+            errors: testState.errorLog.slice(-20),
+            checkpoints: testState.stateHistory.slice(-20),
+            // 🐵 Monkey Test 报告
+            monkeyTest: {
+                enabled: TEST_CONFIG.monkeyTest.enabled,
+                clickCount: TEST_CONFIG.monkeyTest.clickCount,
+                lastClickFrame: testState.monkeyTest.lastClickFrame,
+                recentClicks: testState.monkeyTest.clickHistory.slice(-20)
+            }
+        };
+        
+        // 格式化输出测试报告
+        console.log('\n═══════════════════════════════════════════════════════');
+        console.log('📊 测试报告');
+        console.log('═══════════════════════════════════════════════════════');
+        console.log(`运行帧数: ${report.totalFrames}`);
+        console.log(`崩溃次数: ${report.crashCount}`);
+        console.log(`错误数量: ${report.errorCount}`);
+        console.log(`最后检查点: ${testState.lastCheckpoint ? JSON.stringify(testState.lastCheckpoint) : '无'}`);
+        console.log('\n🐵 Monkey Test:');
+        console.log(`  启用状态: ${report.monkeyTest.enabled ? '✅' : '❌'}`);
+        console.log(`  点击次数: ${report.monkeyTest.clickCount}`);
+        console.log(`  最后点击帧: ${report.monkeyTest.lastClickFrame || '无'}`);
+        
+        if (report.errors.length > 0) {
+            console.log('\n最近错误 (前10条):');
+            report.errors.slice(0, 10).forEach((err, i) => {
+                console.log(`  ${i + 1}. ${err.message || err.error || JSON.stringify(err)}`);
+            });
+        }
+        
+        if (report.crashes.length > 0) {
+            console.log('\n最近崩溃 (前5条):');
+            report.crashes.slice(0, 5).forEach((crash, i) => {
+                console.log(`  ${i + 1}. 帧 ${crash.frame || '?'}: ${crash.reason || crash.message || '未知原因'}`);
+            });
+        }
+        
+        console.log('═══════════════════════════════════════════════════════\n');
+        
+        return report;
+    }
+    
+    // 重置测试
+    function resetTest() {
+        testState = {
+            frameCount: 0,
+            crashCount: 0,
+            lastCheckpoint: null,
+            errorLog: [],
+            stateHistory: [],
+            crashHistory: [],
+        };
+        console.log(`[测试] ✅ 测试状态已重置`);
+    }
+    
+    // 启用测试模式
+    function enableTestMode(config) {
+        Object.assign(TEST_CONFIG, config || {});
+        TEST_CONFIG.enabled = true;
+        resetTest();
+        console.log(`[测试] ✅ 已启用测试模式`, TEST_CONFIG);
+        console.log(`[测试] 功能：自动检测崩溃、记录错误、创建检查点`);
+    }
+    
+    // 禁用测试模式
+    function disableTestMode() {
+        TEST_CONFIG.enabled = false;
+        TEST_CONFIG.monkeyTest.enabled = false;
+        const report = generateTestReport();
+        console.log(`[测试] ✅ 已禁用测试模式`, report);
+    }
+    
+    // 🐵 Monkey Test: 启用/禁用自动点击
+    function setMonkeyTest(enabled, config) {
+        TEST_CONFIG.monkeyTest.enabled = enabled;
+        if (config) {
+            Object.assign(TEST_CONFIG.monkeyTest, config);
+        }
+        if (enabled) {
+            console.log(`[Monkey Test] 🐵 已启用自动点击`, TEST_CONFIG.monkeyTest);
+        } else {
+            console.log(`[Monkey Test] 🐵 已禁用自动点击`);
+        }
+    }
+    
+    // 直接导出到 wx 对象（微信小程序环境）
+    if (typeof wx !== 'undefined') {
+        wx.enableTestMode = enableTestMode;
+        wx.disableTestMode = disableTestMode;
+        wx.generateTestReport = generateTestReport;
+        wx.resetTest = resetTest;
+        wx.testLoop = testLoop;
+        wx.setMonkeyTest = setMonkeyTest;  // 🐵 Monkey Test 控制
+        console.log('[测试] ✅ 已直接导出到 wx 对象（包含 Monkey Test）');
+    }
+    
+    // 也保存到全局对象作为备用
+    try {
+        const globalStore = typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : (typeof globalThis !== 'undefined' ? globalThis : {}));
+        if (globalStore) {
+            globalStore._testFunctions = {
+                enableTestMode,
+                disableTestMode,
+                generateTestReport,
+                resetTest,
+                testLoop,
+                setMonkeyTest  // 🐵 Monkey Test 控制
+            };
+            
+            // 也直接导出到全局作用域（方便控制台访问）
+            if (typeof window !== 'undefined') {
+                window.generateTestReport = generateTestReport;
+                window.enableTestMode = enableTestMode;
+                window.disableTestMode = disableTestMode;
+                window.resetTest = resetTest;
+                window.setMonkeyTest = setMonkeyTest;
+            }
+            if (typeof globalThis !== 'undefined') {
+                globalThis.generateTestReport = generateTestReport;
+                globalThis.enableTestMode = enableTestMode;
+                globalThis.disableTestMode = disableTestMode;
+                globalThis.resetTest = resetTest;
+                globalThis.setMonkeyTest = setMonkeyTest;
+            }
+        }
+    } catch (e) {
+        console.error('[测试] 导出失败:', e);
+    }
+    
+    console.log('[测试] ✅ 测试系统已初始化（内嵌版本，无需 require）');
+    console.log('[测试] 🐵 Monkey Test 已启用，将自动随机点击屏幕');
+    console.log('[测试] 📊 查看报告：在控制台输入以下任一命令：');
+    console.log('[测试]   - wx.generateTestReport()');
+    console.log('[测试]   - window.generateTestReport()');
+    console.log('[测试]   - window._testFunctions.generateTestReport()');
+    
+    // 自动在测试结束时输出报告（如果达到最大帧数）
+    const originalTestLoop = testLoop;
+    testLoop = function() {
+        originalTestLoop();
+        // 如果达到最大帧数，自动输出报告
+        if (TEST_CONFIG.maxFrames > 0 && testState.frameCount >= TEST_CONFIG.maxFrames) {
+            if (!testState._reportGenerated) {
+                testState._reportGenerated = true;
+                console.log('\n[测试] ⏰ 测试达到最大帧数，自动生成报告：');
+                generateTestReport();
+            }
+        }
+    };
+    
+    // 🟢 延迟导出，确保所有全局对象都已准备好
+    setTimeout(function() {
+        // 再次尝试导出到所有可能的全局对象
+        const functions = {
+            enableTestMode,
+            disableTestMode,
+            generateTestReport,
+            resetTest,
+            testLoop,
+            setMonkeyTest
+        };
+        
+        // 导出到 wx
+        if (typeof wx !== 'undefined') {
+            Object.assign(wx, functions);
+        }
+        
+        // 导出到 window
+        if (typeof window !== 'undefined') {
+            Object.assign(window, functions);
+            window._testFunctions = functions;
+        }
+        
+        // 导出到 globalThis
+        if (typeof globalThis !== 'undefined') {
+            Object.assign(globalThis, functions);
+            globalThis._testFunctions = functions;
+        }
+        
+        // 导出到 global
+        if (typeof global !== 'undefined') {
+            Object.assign(global, functions);
+            global._testFunctions = functions;
+        }
+        
+        console.log('[测试] ✅ 延迟导出完成，函数已确保可访问');
+    }, 500);
+})();
+
+// 🧪 [自动化测试] 导出函数到全局（必须在顶层，不能放在 IIFE 中）
+// 使用轮询方式确保函数被正确导出（微信小程序控制台作用域特殊）
+(function exportTestFunctions() {
+    function tryExport() {
+        // 尝试从多个位置获取测试函数
+        const sources = [];
+        if (typeof window !== 'undefined' && window._testFunctions) {
+            sources.push(window._testFunctions);
+        }
+        if (typeof globalThis !== 'undefined' && globalThis._testFunctions) {
+            sources.push(globalThis._testFunctions);
+        }
+        if (typeof global !== 'undefined' && global._testFunctions) {
+            sources.push(global._testFunctions);
+        }
+        
+        if (sources.length > 0) {
+            const testFunctions = sources[0]; // 使用第一个可用的源
+            
+            // 导出到 wx 对象
+            if (typeof wx !== 'undefined') {
+                wx.enableTestMode = testFunctions.enableTestMode;
+                wx.disableTestMode = testFunctions.disableTestMode;
+                wx.generateTestReport = testFunctions.generateTestReport;
+                wx.resetTest = testFunctions.resetTest;
+                wx.testLoop = testFunctions.testLoop;
+                wx.setMonkeyTest = testFunctions.setMonkeyTest;
+            }
+            
+            // 也导出到全局作用域（尝试多种方式）
+            try {
+                if (typeof window !== 'undefined') {
+                    window.generateTestReport = testFunctions.generateTestReport;
+                    window.enableTestMode = testFunctions.enableTestMode;
+                    window.disableTestMode = testFunctions.disableTestMode;
+                    window.resetTest = testFunctions.resetTest;
+                    window.setMonkeyTest = testFunctions.setMonkeyTest;
+                }
+            } catch (e) {
+                console.warn('[测试] window 导出失败:', e);
+            }
+            
+            try {
+                if (typeof globalThis !== 'undefined') {
+                    globalThis.generateTestReport = testFunctions.generateTestReport;
+                    globalThis.enableTestMode = testFunctions.enableTestMode;
+                    globalThis.disableTestMode = testFunctions.disableTestMode;
+                    globalThis.resetTest = testFunctions.resetTest;
+                    globalThis.setMonkeyTest = testFunctions.setMonkeyTest;
+                }
+            } catch (e) {
+                console.warn('[测试] globalThis 导出失败:', e);
+            }
+            
+            try {
+                if (typeof global !== 'undefined') {
+                    global.generateTestReport = testFunctions.generateTestReport;
+                    global.enableTestMode = testFunctions.enableTestMode;
+                    global.disableTestMode = testFunctions.disableTestMode;
+                    global.resetTest = testFunctions.resetTest;
+                    global.setMonkeyTest = testFunctions.setMonkeyTest;
+                }
+            } catch (e) {
+                console.warn('[测试] global 导出失败:', e);
+            }
+            
+            console.log('[测试] ✅ 测试函数已导出到全局作用域');
+            console.log('[测试] 📊 查看报告：wx.generateTestReport() 或 window.generateTestReport()');
+            return true;
+        }
+        return false;
+    }
+    
+    // 立即尝试一次
+    if (tryExport()) {
+        return;
+    }
+    
+    // 如果失败，延迟重试（最多重试20次，每次间隔100ms）
+    let retryCount = 0;
+    const maxRetries = 20;
+    const retryInterval = 100;
+    
+    const retry = function() {
+        if (tryExport()) {
+            return; // 成功，停止重试
+        }
+        
+        retryCount++;
+        if (retryCount < maxRetries) {
+            setTimeout(retry, retryInterval);
+        } else {
+            console.warn('[测试] ⚠️ 测试函数导出失败，请刷新页面重试');
+            console.warn('[测试] 💡 如果问题持续，请检查控制台是否有错误信息');
+        }
+    };
+    
+    setTimeout(retry, retryInterval);
+})();
 
 // 🟢 [批次5-1] 触摸事件处理已移至 js/input_handler.js
 // 所有触摸事件处理逻辑都在 input_handler.js 中实现

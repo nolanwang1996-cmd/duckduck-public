@@ -121,12 +121,11 @@ function updateEventCard() {
 
 /**
  * 绘制环境状态胶囊（HUD顶部）
- * 🟢 [需求] 天气图标已移至关卡名后面，此函数保留为空（兼容旧代码）
+ * 🟢 [需求] 显示关卡参数：气候、浮萍生长速度、行情波动
  */
 function drawEnvCapsule() {
     const { getTopHudLayout } = require('./ui_layout.js');
-    const { CONF } = require('./config.js');
-    const { computeDuckEffectiveMultipliers } = require('./model.js');
+    const { state } = require('./model.js');
 
     const hud = getTopHudLayout();
     
@@ -134,28 +133,80 @@ function drawEnvCapsule() {
     // 位置：在顶部HUD区域的底部，与行情信息对齐
     const topX = 20;
     const topY = hud.topBar.y + 5; // 🟢 [UI调整] 顶部HUD内边距5px
-    const subY = topY + 58; // 与render.js中的subY保持一致（Lv.1的位置）
+    const subY = topY + 52; // 🟢 上移3px：从55改为52
     const x = topX + 18; // 与关卡名左对齐
     // 🟢 [UI调整] 倍率信息上移，和进度条对齐，下移以留出和关卡名字的距离
-    // render.js中：row2Y = topY + 5 + 58 + 8 = topY + 71
-    // 进度条位置：py = row2Y + 15 = topY + 71 + 15 = topY + 86
-    // 倍率信息文字中心对齐进度条中心（进度条高度6px，中心在py + 3 = topY + 89）
-    const y = topY + 86 + 3; // 和进度条中心对齐（topY + 89）
+    // render.js中：row2Y = topY + 5 + 52 + 8 = topY + 65（上移3px）
+    // 进度条位置：py = row2Y + 15 = topY + 65 + 15 = topY + 80（上移3px）
+    // 倍率信息文字中心对齐进度条中心（进度条高度6px，中心在py + 3 = topY + 83）
+    // 🟢 浮萍生长速度和行情波动情况往下3px：从83改为86
+    const y = topY + 80 + 3 + 3; // 🟢 下移3px：从83改为86
 
-    // 兜底 env
-    const env = state.env || {
-        timeOfDay: state.isNight ? 'night' : 'day',
-        weather: 'normal',
-        water: 'normal',
-        intensity: 1.0
-    };
-
-    // 基准：普通鸭在当前环境下的倍率（让玩家理解"环境本身在干嘛"）
-    const baseCfg = (CONF && CONF.DUCK_TYPES && (CONF.DUCK_TYPES.normal || CONF.DUCK_TYPES.duck_normal)) || (CONF && CONF.DUCK_TYPES && CONF.DUCK_TYPES[Object.keys(CONF.DUCK_TYPES)[0]]);
-    const base = computeDuckEffectiveMultipliers(baseCfg, env);
+    // 🟢 [关卡参数显示] 获取关卡配置信息
+    // 1. 浮萍生长速度（用文字描述）
+    const growthRate = state.levelDuckweedGrowthBasePerSec || 0;
+    let growthText = '停滞';
+    if (growthRate >= 6) {
+        growthText = '极快';
+    } else if (growthRate >= 4) {
+        growthText = '较快';
+    } else if (growthRate >= 2) {
+        growthText = '正常';
+    } else if (growthRate >= 1) {
+        growthText = '极慢';
+    }
+    
+    // 2. 行情描述（根据 marketVolatility 和当前 market 状态）
+    const marketVolatility = state.levelConfig?.economy?.marketVolatility || 0;
+    const market = state.market || { trend: 'normal', multiplier: 1.0 };
+    const trend = market.trend || 'normal';
+    const multiplier = market.multiplier || 1.0;
+    
+    // 判断波动大小
+    const isHighVolatility = marketVolatility >= 0.15;
+    const isLowVolatility = marketVolatility < 0.05;
+    
+    // 判断行情描述
+    let marketText = '行情较平稳';
+    
+    // 如果 multiplier 接近 1.0（0.9-1.1），无论趋势如何都显示"行情较平稳"
+    if (multiplier >= 0.9 && multiplier <= 1.1) {
+        marketText = '行情较平稳';
+    } else if (trend === 'boom') {
+        // 上涨（multiplier > 1.5）
+        if (isHighVolatility) {
+            marketText = '波动大，上涨多';
+        } else if (isLowVolatility) {
+            marketText = '波动小，上涨多';
+        } else {
+            marketText = '波动较小，上涨多';
+        }
+    } else if (trend === 'slump') {
+        // 下跌（multiplier < 0.8）
+        if (isHighVolatility) {
+            marketText = '波动大，下跌多';
+        } else if (isLowVolatility) {
+            marketText = '波动小，下跌多';
+        } else {
+            marketText = '波动较小，下跌多';
+        }
+    } else {
+        // normal 趋势（0.8 <= multiplier <= 1.5）
+        // 如果波动很大，即使趋势是 normal，也可能有较大变化
+        if (isHighVolatility && (multiplier < 0.9 || multiplier > 1.1)) {
+            // 波动大但倍数偏离1.0较多，说明有变化但不够极端
+            if (multiplier > 1.1) {
+                marketText = '波动大，上涨多';
+            } else {
+                marketText = '波动大，下跌多';
+            }
+        } else {
+            marketText = '行情较平稳';
+        }
+    }
     
     // 🟢 [UI优化] 颜色和行情信息一致：'rgba(255,255,255,0.70)'
-    const txt1 = `吃 x${base.eatSpeed.toFixed(2)}  蛋 x${base.income.toFixed(2)}  成本 x${base.hungerCost.toFixed(2)}`;
+    const txt1 = `生长:${growthText}  行情:${marketText}`;
     
     ctx.save();
     drawText(txt1, x, y, 11, 'rgba(255,255,255,0.70)', {

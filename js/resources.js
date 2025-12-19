@@ -64,9 +64,18 @@ const IMG = {
     btn_arrow_left: wx.createImage(), btn_arrow_right: wx.createImage(),
     icon_game_club: wx.createImage(),
     duck_green: wx.createImage(),
+    start_game: wx.createImage(),
     dog_sit: wx.createImage(), dog_run: wx.createImage(), dog_eat: wx.createImage(), dog_sleep: wx.createImage(),
     dog_leave1: wx.createImage(), dog_leave2: wx.createImage(), dog_leave3: wx.createImage(), dog_bg: wx.createImage(), dog_bowl: wx.createImage(),
     icon_weasel: wx.createImage(), nuke: wx.createImage(),
+    icon_harvest_bot: wx.createImage(),
+    icon_scarecrow: wx.createImage(),
+    icon_fertilizer: wx.createImage(),
+    icon_bio_cleaner: wx.createImage(),
+    icon_market_card: wx.createImage(),
+    icon_ice_pack: wx.createImage(),
+    icon_antibiotic: wx.createImage(),
+    icon_rejuvenate: wx.createImage(),
     icon_warehouse: wx.createImage(), icon_clipboard: wx.createImage(), icon_bag: wx.createImage(), icon_stewed_goose: wx.createImage(),
     plants: []  // 🟢 [资源重构] plants 仍在使用，保留；ducks_m/ducks_w 已移除（见下方注释）
     // 🟢 [资源重构] 停止使用旧鸭子数组（先注释，确认新鸭生效后再删除图片文件）
@@ -100,6 +109,25 @@ IMG.dog_sit.src = 'images/dog_sit.png'; IMG.dog_run.src = 'images/dog_run.png'; 
 IMG.dog_leave1.src = 'images/dog_leave1.png'; IMG.dog_leave2.src = 'images/dog_leave2.png'; IMG.dog_leave3.src = 'images/dog_leave3.png'; IMG.dog_bg.src = 'images/bg_lobby.jpg'; IMG.dog_bowl.src = 'images/dog_bowl.png';
 IMG.icon_weasel.src = 'images/icon_weasel.png'; IMG.nuke.src = 'images/nuke.png';
 IMG.icon_warehouse.src = 'images/icon_warehouse.png'; IMG.icon_clipboard.src = 'images/icon_clipboard.png'; IMG.icon_bag.src = 'images/icon_bag.png'; IMG.icon_stewed_goose.src = 'images/icon_stewed_goose.png';
+IMG.icon_harvest_bot.src = 'images/icon/icon_harvest_bot.png';
+IMG.icon_harvest_bot.onerror = () => console.warn('[ASSET_MISSING]', 'icon_harvest_bot', IMG.icon_harvest_bot.src);
+IMG.icon_scarecrow.src = 'images/icon/icon_scarecrow.png';
+IMG.icon_scarecrow.onerror = () => console.warn('[ASSET_MISSING]', 'icon_scarecrow', IMG.icon_scarecrow.src);
+IMG.icon_fertilizer.src = 'images/icon/icon_fertilizer.png';
+IMG.icon_fertilizer.onerror = () => console.warn('[ASSET_MISSING]', 'icon_fertilizer', IMG.icon_fertilizer.src);
+IMG.icon_bio_cleaner.src = 'images/icon/icon_bio_cleaner.png';
+IMG.icon_bio_cleaner.onerror = () => console.warn('[ASSET_MISSING]', 'icon_bio_cleaner', IMG.icon_bio_cleaner.src);
+IMG.icon_market_card.src = 'images/icon/icon_market_card.png';
+IMG.icon_market_card.onerror = () => console.warn('[ASSET_MISSING]', 'icon_market_card', IMG.icon_market_card.src);
+IMG.icon_ice_pack.src = 'images/icon/icon_ice_pack.png';
+IMG.icon_ice_pack.onerror = () => console.warn('[ASSET_MISSING]', 'icon_ice_pack', IMG.icon_ice_pack.src);
+IMG.icon_antibiotic.src = 'images/icon/icon_antibiotic.png';
+IMG.icon_antibiotic.onerror = () => console.warn('[ASSET_MISSING]', 'icon_antibiotic', IMG.icon_antibiotic.src);
+IMG.icon_rejuvenate.src = 'images/icon/icon_rejuvenate.png';
+IMG.icon_rejuvenate.onerror = () => console.warn('[ASSET_MISSING]', 'icon_rejuvenate', IMG.icon_rejuvenate.src);
+IMG.start_game.src = 'images/start_game.png';
+IMG.start_game.onerror = () => console.warn('[ASSET_MISSING]', 'start_game', IMG.start_game.src);
+IMG.start_game.onload = () => {}; // console.log('[ASSET_OK]', 'start_game', IMG.start_game.src); // 已禁用，避免刷屏
 // 🐟 Level 6: 变异生态系统素材
 IMG.fish_fry = wx.createImage(); IMG.fish_adult = wx.createImage(); IMG.fish_monster = wx.createImage();
 IMG.toxic_poop = wx.createImage(); IMG.fishing_rod = wx.createImage(); IMG.hook = wx.createImage();
@@ -125,7 +153,7 @@ IMG.ripple_soft.onerror = () => console.warn('[资源] 加载失败: images/fx/r
 IMG.pond_normal = wx.createImage();
 IMG.pond_normal.src = 'images/pond/pond_water_normal.png';
 IMG.pond_normal.onerror = () => console.warn('[ASSET_MISSING]', 'pond_normal', 'images/pond/pond_water_normal.png');
-IMG.pond_normal.onload = () => console.log('[ASSET_OK]', 'pond_normal', IMG.pond_normal.src);
+IMG.pond_normal.onload = () => {}; // console.log('[ASSET_OK]', 'pond_normal', IMG.pond_normal.src); // 已禁用，避免刷屏
 
 // 🟢 [云端背景] 非正常状态的背景从云端加载
 const CLOUD_POND_BASE = CLOUD_ROOT + 'images/pond/';
@@ -146,7 +174,7 @@ for (let state in cloudPondStates) {
     IMG.pond_cloud[state] = wx.createImage();
     IMG.pond_cloud[state].src = CLOUD_POND_BASE + cloudPondStates[state];
     IMG.pond_cloud[state].onerror = () => console.warn('[ASSET_MISSING]', `pond_cloud.${state}`, IMG.pond_cloud[state].src);
-    IMG.pond_cloud[state].onload = () => console.log('[ASSET_OK]', `pond_cloud.${state}`, IMG.pond_cloud[state].src);
+    IMG.pond_cloud[state].onload = () => {}; // console.log('[ASSET_OK]', `pond_cloud.${state}`, IMG.pond_cloud[state].src); // 已禁用，避免刷屏
 }
 
 // 🟢 [兼容性] 保留旧的引用（指向云端图片）
@@ -167,10 +195,10 @@ IMG.overlay_rain.onerror = () => console.warn('[ASSET_MISSING]', 'overlay_rain',
 IMG.overlay_snow.onerror = () => console.warn('[ASSET_MISSING]', 'overlay_snow', 'images/weather/overlay_snow.png');
 IMG.overlay_fog.onerror = () => console.warn('[ASSET_MISSING]', 'overlay_fog', 'images/weather/overlay_fog.png');
 IMG.overlay_heat.onerror = () => console.warn('[ASSET_MISSING]', 'overlay_heat', 'images/weather/overlay_heat.png');
-IMG.overlay_rain.onload = () => console.log('[ASSET_OK]', 'overlay_rain', IMG.overlay_rain.src);
-IMG.overlay_snow.onload = () => console.log('[ASSET_OK]', 'overlay_snow', IMG.overlay_snow.src);
-IMG.overlay_fog.onload = () => console.log('[ASSET_OK]', 'overlay_fog', IMG.overlay_fog.src);
-IMG.overlay_heat.onload = () => console.log('[ASSET_OK]', 'overlay_heat', IMG.overlay_heat.src);
+IMG.overlay_rain.onload = () => {}; // console.log('[ASSET_OK]', 'overlay_rain', IMG.overlay_rain.src); // 已禁用，避免刷屏
+IMG.overlay_snow.onload = () => {}; // console.log('[ASSET_OK]', 'overlay_snow', IMG.overlay_snow.src); // 已禁用，避免刷屏
+IMG.overlay_fog.onload = () => {}; // console.log('[ASSET_OK]', 'overlay_fog', IMG.overlay_fog.src); // 已禁用，避免刷屏
+IMG.overlay_heat.onload = () => {}; // console.log('[ASSET_OK]', 'overlay_heat', IMG.overlay_heat.src); // 已禁用，避免刷屏
 
 // 🟢 [清理] 项目中不存在 images/ui/ 目录，移除这批预加载避免刷 ENOENT
 // （统一使用 images/icon/ 下的 icon_*，以及本文件后续的 HUD 图标资源）
@@ -210,7 +238,7 @@ for (let key in duckSpriteMap) {
     IMG.duckSprites[key] = wx.createImage();
     IMG.duckSprites[key].src = duckSpriteMap[key];
     IMG.duckSprites[key].onerror = () => console.warn('[ASSET_MISSING]', `duckSprites.${key}`, duckSpriteMap[key]);
-    IMG.duckSprites[key].onload = () => console.log('[ASSET_OK]', `duckSprites.${key}`, IMG.duckSprites[key].src);
+    IMG.duckSprites[key].onload = () => {}; // console.log('[ASSET_OK]', `duckSprites.${key}`, IMG.duckSprites[key].src); // 已禁用，避免刷屏
 }
 
 // 🟢 [资源重构] HUD图标（从 images/icon/ 加载）
@@ -244,21 +272,29 @@ IMG.icon_refresh = wx.createImage(); IMG.icon_refresh.src = 'images/icon/icon_re
 IMG.icon_back = wx.createImage(); IMG.icon_back.src = 'images/icon/icon_back.png';
 IMG.icon_close = wx.createImage(); IMG.icon_close.src = 'images/icon/icon_close.png';
 IMG.icon_rank.src = 'images/icon/icon_rank.png';
+// 🟢 鸭蛋图标
+IMG.icon_egg = wx.createImage(); IMG.icon_egg.src = 'images/icon/egg.png';
+IMG.icon_g_egg = wx.createImage(); IMG.icon_g_egg.src = 'images/icon/g_egg.png';
 // 添加资源自检（icon_coin 和 icon_rank 已经在 IMG 对象中定义，其他需要先创建）
 const hudIcons = ['icon_target', 'icon_barn', 'icon_shop', 'icon_quest', 'icon_pause', 'icon_settings',
     'icon_density', 'icon_overflow', 'icon_warning', 'icon_day', 'icon_night', 'icon_cold', 'icon_heat', 'icon_fog',
-    'icon_polluted', 'icon_market_up', 'icon_market_down', 'icon_market_flat', 'icon_refresh', 'icon_back', 'icon_close'];
+    'icon_polluted', 'icon_market_up', 'icon_market_down', 'icon_market_flat', 'icon_refresh', 'icon_back', 'icon_close', 'icon_egg', 'icon_g_egg'];
 // icon_coin 和 icon_rank 单独处理
 IMG.icon_coin.onerror = () => console.warn('[ASSET_MISSING]', 'icon_coin', IMG.icon_coin.src);
-IMG.icon_coin.onload = () => console.log('[ASSET_OK]', 'icon_coin', IMG.icon_coin.src);
+IMG.icon_coin.onload = () => {}; // console.log('[ASSET_OK]', 'icon_coin', IMG.icon_coin.src); // 已禁用，避免刷屏
 IMG.icon_rank.onerror = () => console.warn('[ASSET_MISSING]', 'icon_rank', IMG.icon_rank.src);
-IMG.icon_rank.onload = () => console.log('[ASSET_OK]', 'icon_rank', IMG.icon_rank.src);
+IMG.icon_rank.onload = () => {}; // console.log('[ASSET_OK]', 'icon_rank', IMG.icon_rank.src); // 已禁用，避免刷屏
 hudIcons.forEach(name => {
     if (IMG[name]) {
         IMG[name].onerror = () => console.warn('[ASSET_MISSING]', name, IMG[name].src);
-        IMG[name].onload = () => console.log('[ASSET_OK]', name, IMG[name].src);
+        IMG[name].onload = () => {}; // console.log('[ASSET_OK]', name, IMG[name].src); // 已禁用，避免刷屏
     }
 });
+// 鸭蛋图标自检
+IMG.icon_egg.onerror = () => console.warn('[ASSET_MISSING]', 'icon_egg', IMG.icon_egg.src);
+IMG.icon_egg.onload = () => {}; // console.log('[ASSET_OK]', 'icon_egg', IMG.icon_egg.src); // 已禁用，避免刷屏
+IMG.icon_g_egg.onerror = () => console.warn('[ASSET_MISSING]', 'icon_g_egg', IMG.icon_g_egg.src);
+IMG.icon_g_egg.onload = () => {}; // console.log('[ASSET_OK]', 'icon_g_egg', IMG.icon_g_egg.src); // 已禁用，避免刷屏
 
 // 🟢 [资源重构] 鸭子状态覆盖（从 images/duck_status/ 加载）
 IMG.duck_status_cold = wx.createImage(); IMG.duck_status_cold.src = 'images/duck_status/duck_status_cold.png';
@@ -269,10 +305,10 @@ IMG.duck_status_cold.onerror = () => console.warn('[ASSET_MISSING]', 'duck_statu
 IMG.duck_status_night.onerror = () => console.warn('[ASSET_MISSING]', 'duck_status_night', 'images/duck_status/duck_status_night.png');
 IMG.duck_status_old.onerror = () => console.warn('[ASSET_MISSING]', 'duck_status_old', 'images/duck_status/duck_status_old.png');
 IMG.duck_status_prime.onerror = () => console.warn('[ASSET_MISSING]', 'duck_status_prime', 'images/duck_status/duck_status_prime.png');
-IMG.duck_status_cold.onload = () => console.log('[ASSET_OK]', 'duck_status_cold', IMG.duck_status_cold.src);
-IMG.duck_status_night.onload = () => console.log('[ASSET_OK]', 'duck_status_night', IMG.duck_status_night.src);
-IMG.duck_status_old.onload = () => console.log('[ASSET_OK]', 'duck_status_old', IMG.duck_status_old.src);
-IMG.duck_status_prime.onload = () => console.log('[ASSET_OK]', 'duck_status_prime', IMG.duck_status_prime.src);
+IMG.duck_status_cold.onload = () => {}; // console.log('[ASSET_OK]', 'duck_status_cold', IMG.duck_status_cold.src); // 已禁用，避免刷屏
+IMG.duck_status_night.onload = () => {}; // console.log('[ASSET_OK]', 'duck_status_night', IMG.duck_status_night.src); // 已禁用，避免刷屏
+IMG.duck_status_old.onload = () => {}; // console.log('[ASSET_OK]', 'duck_status_old', IMG.duck_status_old.src); // 已禁用，避免刷屏
+IMG.duck_status_prime.onload = () => {}; // console.log('[ASSET_OK]', 'duck_status_prime', IMG.duck_status_prime.src); // 已禁用，避免刷屏
 
 // 🟢 [资源重构] 浮萍密度图（统一从 images/new/ 加载）
 IMG.duckweed_normal = wx.createImage(); IMG.duckweed_normal.src = 'images/new/duckweed_normal.png';
@@ -281,9 +317,9 @@ IMG.duckweed_overflow = wx.createImage(); IMG.duckweed_overflow.src = 'images/ne
 IMG.duckweed_normal.onerror = () => console.warn('[ASSET_MISSING]', 'duckweed_normal', 'images/new/duckweed_normal.png');
 IMG.duckweed_dense.onerror = () => console.warn('[ASSET_MISSING]', 'duckweed_dense', 'images/new/duckweed_dense.png');
 IMG.duckweed_overflow.onerror = () => console.warn('[ASSET_MISSING]', 'duckweed_overflow', 'images/new/duckweed_overflow.png');
-IMG.duckweed_normal.onload = () => console.log('[ASSET_OK]', 'duckweed_normal', IMG.duckweed_normal.src);
-IMG.duckweed_dense.onload = () => console.log('[ASSET_OK]', 'duckweed_dense', IMG.duckweed_dense.src);
-IMG.duckweed_overflow.onload = () => console.log('[ASSET_OK]', 'duckweed_overflow', IMG.duckweed_overflow.src);
+IMG.duckweed_normal.onload = () => {}; // console.log('[ASSET_OK]', 'duckweed_normal', IMG.duckweed_normal.src); // 已禁用，避免刷屏
+IMG.duckweed_dense.onload = () => {}; // console.log('[ASSET_OK]', 'duckweed_dense', IMG.duckweed_dense.src); // 已禁用，避免刷屏
+IMG.duckweed_overflow.onload = () => {}; // console.log('[ASSET_OK]', 'duckweed_overflow', IMG.duckweed_overflow.src); // 已禁用，避免刷屏
 
 CONF.SHOP_ITEMS[0].icon = IMG.icon_firefly;
 CONF.SHOP_ITEMS[1].icon = IMG.item_potion;
@@ -299,7 +335,7 @@ CONF.SHOP_ITEMS[5].icon = IMG.icon_net;
 
 // 🟢 [需求6] 初始化新道具配置系统的图标
 const { initItemIcons } = require('./config_items.js');
-initItemIcons(); 
+initItemIcons(IMG); 
 
 /**
  * 🟢 [云端背景] 统一的池塘背景获取函数
@@ -320,35 +356,61 @@ function getPondBackgroundImage(env = {}) {
         if (cloudImg && cloudImg.complete) return cloudImg;
     }
     
-    if (env.weather === 'cold') {
-        const cloudImg = IMG.pond_cloud['frozen'];
-        if (cloudImg && cloudImg.complete) return cloudImg;
+    // 🟢 [气候系统] 统一处理所有气候类型
+    // 气候类型映射：cold -> frozen, 其他直接使用
+    const climateMap = {
+        'cold': 'frozen',  // cold 气候使用 frozen 背景
+        'drought': 'drought',
+        'Flooded': 'Flooded',
+        'Heatwave': 'Heatwave',
+        'Smog': 'Smog',
+        'Autumn': 'Autumn',
+        'Breeding': 'Breeding',
+        'polluted': 'polluted'
+    };
+    
+    // 检查 weather 字段
+    if (env.weather && env.weather !== 'normal') {
+        const climateKey = climateMap[env.weather] || env.weather;
+        const cloudImg = IMG.pond_cloud[climateKey];
+        if (cloudImg) {
+            // 🟢 [优化] 如果图片已加载完成，直接返回；如果未完成但已开始加载，也尝试使用（避免等待）
+            if (cloudImg.complete) {
+                // 只在第一次使用时输出日志，避免每帧都输出
+                if (!cloudImg._logged) {
+                    console.log(`[背景] ✅ 使用气候背景: ${env.weather} -> ${climateKey}`);
+                    cloudImg._logged = true;
+                }
+                return cloudImg;
+            } else if (cloudImg.src && cloudImg.naturalWidth > 0) {
+                // 图片已开始加载且有尺寸，可以使用
+                // 只在第一次使用时输出日志
+                if (!cloudImg._logged) {
+                    console.log(`[背景] ⚠️ 使用未完全加载的气候背景: ${env.weather} -> ${climateKey}`);
+                    cloudImg._logged = true;
+                }
+                return cloudImg;
+            } else {
+                // 只在第一次等待时输出日志
+                if (!cloudImg._waiting) {
+                    console.log(`[背景] ⏳ 气候类型 ${env.weather} -> ${climateKey}, 图片未加载，等待中...`);
+                    cloudImg._waiting = true;
+                }
+            }
+        } else {
+            // 只在第一次错误时输出警告
+            const errorKey = `bg_error_${env.weather}_${climateKey}`;
+            const globalStore = typeof global !== 'undefined' ? global : (typeof window !== 'undefined' ? window : {});
+            if (!globalStore[errorKey]) {
+                console.warn(`[背景] ❌ 气候类型 ${env.weather} -> ${climateKey} 的图片不存在`);
+                globalStore[errorKey] = true;
+            }
+        }
     }
     
-    if (env.weather === 'heat' || env.weather === 'Heatwave' || env.weather === 'drought') {
-        // 优先使用 Heatwave，如果没有则使用 drought
+    // 兼容旧系统：heat 映射到 Heatwave 或 drought
+    if (env.weather === 'heat') {
         const cloudImg = IMG.pond_cloud['Heatwave'] || IMG.pond_cloud['drought'];
-        if (cloudImg && cloudImg.complete) return cloudImg;
-    }
-    
-    // 其他新状态
-    if (env.weather === 'Flooded' || env.pondState === 'Flooded') {
-        const cloudImg = IMG.pond_cloud['Flooded'];
-        if (cloudImg && cloudImg.complete) return cloudImg;
-    }
-    
-    if (env.weather === 'Smog' || env.pondState === 'Smog') {
-        const cloudImg = IMG.pond_cloud['Smog'];
-        if (cloudImg && cloudImg.complete) return cloudImg;
-    }
-    
-    if (env.weather === 'Autumn' || env.pondState === 'Autumn') {
-        const cloudImg = IMG.pond_cloud['Autumn'];
-        if (cloudImg && cloudImg.complete) return cloudImg;
-    }
-    
-    if (env.weather === 'Breeding' || env.pondState === 'Breeding') {
-        const cloudImg = IMG.pond_cloud['Breeding'];
         if (cloudImg && cloudImg.complete) return cloudImg;
     }
     

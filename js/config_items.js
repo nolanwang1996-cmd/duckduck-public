@@ -2,8 +2,6 @@
  * 📦 道具配置系统
  * 🟢 [需求6] 统一道具数据结构：type / priceBuy / durabilityMax / effect / passive
  */
-const { IMG } = require('./resources.js');
-
 /**
  * 道具配置
  * @typedef {Object} ItemConfig
@@ -58,13 +56,58 @@ const ITEMS_CONFIG = [
         level: 2
     },
     {
-        id: 'fish_fry',
-        name: '鱼苗x5',
-        priceBuy: 80.00,
+        id: 'fertilizer',
+        name: '高效化肥',
+        priceBuy: 20.00,
         type: 'consumable',
-        effect: 'spawnFish', // 生成鱼苗
-        desc: '5条清洁鱼\n吃毒便便长大',
+        effect: 'fertilizerBoost',
+        desc: '生态爆发\n30秒内浮萍x5',
+        level: 2
+    },
+    {
+        id: 'bio_cleaner',
+        name: '生物降解剂',
+        priceBuy: 45.00,
+        type: 'consumable',
+        effect: 'bioCleaner',
+        desc: '温和清理\n回收浮萍50%价值',
+        level: 4
+    },
+    {
+        id: 'market_card',
+        name: '牛市体验卡',
+        priceBuy: 30.00,
+        type: 'consumable',
+        effect: 'marketBoost',
+        desc: '资本力量\n30秒行情大涨',
         level: 6
+    },
+    {
+        id: 'ice_pack',
+        name: '干冰包',
+        priceBuy: 15.00,
+        type: 'consumable',
+        effect: 'icePack',
+        desc: '极速冷冻\n暂停腐烂60秒',
+        level: 5
+    },
+    {
+        id: 'antibiotic',
+        name: '强效抗生素',
+        priceBuy: 5.00,
+        type: 'consumable',
+        effect: 'antibiotic',
+        desc: '全员康复\n治愈病鸭恢复40点能量',
+        level: 2
+    },
+    {
+        id: 'rejuvenate',
+        name: '回春针',
+        priceBuy: 12.00,
+        type: 'consumable',
+        effect: 'rejuvenate',
+        desc: '重返青春\n老鸭恢复黄金期',
+        level: 8
     },
     
     // 耐久品 (durable)
@@ -75,7 +118,8 @@ const ITEMS_CONFIG = [
         type: 'durable',
         durabilityMax: 1,
         desc: '专吃荷花\n产出钻石',
-        level: 2
+        level: 2,
+        showInShop: false
     },
     {
         id: 'dog',
@@ -84,7 +128,8 @@ const ITEMS_CONFIG = [
         type: 'durable',
         durabilityMax: 1,
         desc: '防强盗军团\n需付狗粮费',
-        level: 2
+        level: 2,
+        showInShop: false
     },
     {
         id: 'barrier',
@@ -93,7 +138,8 @@ const ITEMS_CONFIG = [
         type: 'durable',
         durabilityMax: 999,
         desc: '自动拦截\n60%垃圾',
-        level: 3
+        level: 3,
+        showInShop: false
     },
     {
         id: 'new_net',
@@ -102,7 +148,8 @@ const ITEMS_CONFIG = [
         type: 'durable',
         durabilityMax: 1,
         desc: '工具掉落后\n必须购买',
-        level: 1
+        level: 1,
+        showInShop: false
     },
     {
         id: 'fishing_rod',
@@ -111,7 +158,26 @@ const ITEMS_CONFIG = [
         type: 'durable',
         durabilityMax: 10,
         desc: '钓鱼控制生态\n耐久10次',
-        level: 6
+        level: 6,
+        showInShop: false
+    },
+    {
+        id: 'harvest_bot',
+        name: '收割机器人',
+        priceBuy: 150.00,
+        type: 'durable',
+        durabilityMax: 120,
+        desc: '解放双手\n每秒自动收割1株浮萍',
+        level: 3
+    },
+    {
+        id: 'scarecrow',
+        name: '稻草人',
+        priceBuy: 80.00,
+        type: 'durable',
+        durabilityMax: 3,
+        desc: '守护池塘\n自动抵御黄鼠狼',
+        level: 4
     },
     
     // 永久品 (permanent)
@@ -151,28 +217,36 @@ function getItemsByType(type) {
 /**
  * 初始化道具图标（从资源加载）
  */
-function initItemIcons() {
-    const { IMG } = require('./resources.js');
+function initItemIcons(images) {
+    if (!images) return;
+    const IMG = images;
     
     ITEMS_CONFIG.forEach(item => {
         if (!item.icon) {
-            // 尝试从 IMG 中获取图标
             const iconKeys = [
                 `item_${item.id}`,
                 `icon_${item.id}`,
-                item.id === 'firefly' ? 'icon_firefly' : null,
-                item.id === 'potion' ? 'item_potion' : null,
-                item.id === 'goose' ? 'item_goose' : null,
-                item.id === 'dog' ? 'item_dog' : null,
-                item.id === 'seed' ? 'item_seed' : null,
-                item.id === 'barrier' ? 'icon_net' : null,
-                item.id === 'new_net' ? 'icon_net' : null,
-                item.id === 'nuke' ? 'nuke' : null,
-                item.id === 'fishing_rod' ? 'fishing_rod' : null
+                `icon_${item.id.replace(/-/g, '_')}`,
+                'icon_firefly',
+                'item_potion',
+                'item_goose',
+                'item_dog',
+                'item_seed',
+                'icon_net',
+                'nuke',
+                'fishing_rod',
+                'icon_fertilizer',
+                'icon_bio_cleaner',
+                'icon_market_card',
+                'icon_ice_pack',
+                'icon_antibiotic',
+                'icon_rejuvenate',
+                'icon_harvest_bot',
+                'icon_scarecrow'
             ].filter(Boolean);
-            
+
             for (let key of iconKeys) {
-                if (IMG && IMG[key] && IMG[key].complete) {
+                if (IMG && IMG[key]) {
                     item.icon = IMG[key];
                     break;
                 }
@@ -199,4 +273,3 @@ module.exports = {
     getItemsByType,
     initItemIcons
 };
-

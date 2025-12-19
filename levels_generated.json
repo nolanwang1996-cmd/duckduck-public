@@ -3,13 +3,13 @@
         "id": 1,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 1.8
+                "basePerSec": 2.2
             },
-            "climate": "normal",
+            "climate": "Breeding",
             "sunlightSliderValue": 75
         },
         "goal": {
-            "value": 80.00,
+            "value": 80,
             "timeLimitSec": 210
         },
         "economy": {
@@ -26,7 +26,7 @@
             "sunlightSliderValue": 65
         },
         "goal": {
-            "value": 150.00,
+            "value": 150,
             "timeLimitSec": 210
         },
         "economy": {
@@ -39,11 +39,11 @@
             "duckweedGrowth": {
                 "basePerSec": 3.5
             },
-            "climate": "normal",
+            "climate": "Breeding",
             "sunlightSliderValue": 70
         },
         "goal": {
-            "value": 350.00,
+            "value": 350,
             "timeLimitSec": 210
         },
         "economy": {
@@ -54,13 +54,13 @@
         "id": 4,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 6.0
+                "basePerSec": 1
             },
             "climate": "drought",
-            "sunlightSliderValue": 80
+            "sunlightSliderValue": 10
         },
         "goal": {
-            "value": 120.00,
+            "value": 120,
             "timeLimitSec": 210
         },
         "economy": {
@@ -71,22 +71,42 @@
                 "id": "steady_income",
                 "title": "稳健发育",
                 "desc": "收益稳定，适合新手与缺钱期",
-                "tags": ["稳定", "低风险"],
-                "ducks": ["normal", "cleaner", "calibrator"]
+                "tags": [
+                    "稳定",
+                    "低风险"
+                ],
+                "ducks": [
+                    "normal",
+                    "cleaner",
+                    "calibrator"
+                ]
             },
             {
                 "id": "market_flip",
                 "title": "顺势出栏",
                 "desc": "看行情卖鸭吃差价，涨了就出",
-                "tags": ["行情", "高波动"],
-                "ducks": ["normal", "inheritor"]
+                "tags": [
+                    "行情",
+                    "高波动"
+                ],
+                "ducks": [
+                    "normal",
+                    "inheritor"
+                ]
             },
             {
                 "id": "anti_penalty",
                 "title": "抗惩罚混搭",
                 "desc": "降低同类惩罚/溢出惩罚，容错高",
-                "tags": ["容错", "抗惩罚"],
-                "ducks": ["splitter", "dispatcher", "normal"]
+                "tags": [
+                    "容错",
+                    "抗惩罚"
+                ],
+                "ducks": [
+                    "splitter",
+                    "dispatcher",
+                    "normal"
+                ]
             }
         ]
     },
@@ -94,13 +114,13 @@
         "id": 5,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 4.0
+                "basePerSec": 4
             },
             "climate": "cold",
             "sunlightSliderValue": 60
         },
         "goal": {
-            "value": 250.00,
+            "value": 250,
             "timeLimitSec": 210
         },
         "economy": {
@@ -111,22 +131,40 @@
                 "id": "steady_plus",
                 "title": "稳中求进",
                 "desc": "稳定产出，慢慢滚雪球",
-                "tags": ["稳定"],
-                "ducks": ["normal", "duck_postman", "calibrator"]
+                "tags": [
+                    "稳定"
+                ],
+                "ducks": [
+                    "normal",
+                    "duck_postman",
+                    "calibrator"
+                ]
             },
             {
                 "id": "market_flip",
                 "title": "顺势出栏",
                 "desc": "行情好就卖，差就忍",
-                "tags": ["行情", "高波动"],
-                "ducks": ["duck_baron", "normal"]
+                "tags": [
+                    "行情",
+                    "高波动"
+                ],
+                "ducks": [
+                    "duck_baron",
+                    "normal"
+                ]
             },
             {
                 "id": "dispatcher_control",
                 "title": "调度控场",
                 "desc": "鸭子多也不怕效率下降",
-                "tags": ["管理", "抗溢出"],
-                "ducks": ["dispatcher", "normal"]
+                "tags": [
+                    "管理",
+                    "抗溢出"
+                ],
+                "ducks": [
+                    "dispatcher",
+                    "normal"
+                ]
             }
         ]
     },
@@ -140,7 +178,7 @@
             "sunlightSliderValue": 70
         },
         "goal": {
-            "value": 450.00,
+            "value": 450,
             "timeLimitSec": 210
         },
         "economy": {
@@ -151,22 +189,38 @@
                 "id": "safe_growth",
                 "title": "安全发育",
                 "desc": "稳住节奏，不被惩罚拖垮",
-                "tags": ["稳健"],
-                "ducks": ["normal", "calibrator"]
+                "tags": [
+                    "稳健"
+                ],
+                "ducks": [
+                    "normal",
+                    "calibrator"
+                ]
             },
             {
                 "id": "sell_specialist",
                 "title": "卖鸭专家",
                 "desc": "行情 + 黄金期，集中出栏",
-                "tags": ["卖鸭", "行情"],
-                "ducks": ["duck_baron", "inheritor"]
+                "tags": [
+                    "卖鸭",
+                    "行情"
+                ],
+                "ducks": [
+                    "duck_baron",
+                    "inheritor"
+                ]
             },
             {
                 "id": "system_fix",
                 "title": "系统修正",
                 "desc": "修正惩罚曲线，长期更赚",
-                "tags": ["系统理解"],
-                "ducks": ["splitter", "dispatcher"]
+                "tags": [
+                    "系统理解"
+                ],
+                "ducks": [
+                    "splitter",
+                    "dispatcher"
+                ]
             }
         ]
     },
@@ -174,13 +228,13 @@
         "id": 7,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 4.0
+                "basePerSec": 4
             },
             "climate": "drought",
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 380.00,
+            "value": 380,
             "timeLimitSec": 210
         },
         "economy": {
@@ -191,22 +245,40 @@
                 "id": "night_safe",
                 "title": "夜间稳态",
                 "desc": "夜晚也能稳定运转",
-                "tags": ["夜晚", "稳定"],
-                "ducks": ["nightguard", "normal"]
+                "tags": [
+                    "夜晚",
+                    "稳定"
+                ],
+                "ducks": [
+                    "nightguard",
+                    "normal"
+                ]
             },
             {
                 "id": "risk_reward",
                 "title": "高风险套利",
                 "desc": "行情好时爆发式卖鸭",
-                "tags": ["高收益", "高风险"],
-                "ducks": ["duck_baron", "inheritor"]
+                "tags": [
+                    "高收益",
+                    "高风险"
+                ],
+                "ducks": [
+                    "duck_baron",
+                    "inheritor"
+                ]
             },
             {
                 "id": "mixed_control",
                 "title": "混搭控盘",
                 "desc": "多系统一起压制惩罚",
-                "tags": ["混搭", "控盘"],
-                "ducks": ["splitter", "dispatcher"]
+                "tags": [
+                    "混搭",
+                    "控盘"
+                ],
+                "ducks": [
+                    "splitter",
+                    "dispatcher"
+                ]
             }
         ]
     },
@@ -220,7 +292,7 @@
             "sunlightSliderValue": 75
         },
         "goal": {
-            "value": 800.00,
+            "value": 800,
             "timeLimitSec": 210
         },
         "economy": {
@@ -231,22 +303,37 @@
                 "id": "long_game",
                 "title": "长期经营",
                 "desc": "为后续关卡铺路",
-                "tags": ["长期"],
-                "ducks": ["inheritor", "calibrator"]
+                "tags": [
+                    "长期"
+                ],
+                "ducks": [
+                    "inheritor",
+                    "calibrator"
+                ]
             },
             {
                 "id": "market_master",
                 "title": "行情大师",
                 "desc": "吃尽每一次行情波动",
-                "tags": ["行情"],
-                "ducks": ["duck_baron", "dispatcher"]
+                "tags": [
+                    "行情"
+                ],
+                "ducks": [
+                    "duck_baron",
+                    "dispatcher"
+                ]
             },
             {
                 "id": "safe_mix",
                 "title": "安全混搭",
                 "desc": "不追极限，稳定通关",
-                "tags": ["稳定"],
-                "ducks": ["splitter", "normal"]
+                "tags": [
+                    "稳定"
+                ],
+                "ducks": [
+                    "splitter",
+                    "normal"
+                ]
             }
         ]
     },
@@ -260,33 +347,49 @@
             "sunlightSliderValue": 65
         },
         "goal": {
-            "value": 600.00,
+            "value": 600,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.10
+            "marketVolatility": 0.1
         },
         "shopTactics": [
             {
                 "id": "pure_system",
                 "title": "系统流",
                 "desc": "用规则本身赚钱",
-                "tags": ["高理解"],
-                "ducks": ["splitter", "dispatcher", "calibrator"]
+                "tags": [
+                    "高理解"
+                ],
+                "ducks": [
+                    "splitter",
+                    "dispatcher",
+                    "calibrator"
+                ]
             },
             {
                 "id": "sell_timing",
                 "title": "精准出栏",
                 "desc": "只在最好的时刻卖",
-                "tags": ["时机"],
-                "ducks": ["duck_baron", "nightguard"]
+                "tags": [
+                    "时机"
+                ],
+                "ducks": [
+                    "duck_baron",
+                    "nightguard"
+                ]
             },
             {
                 "id": "fallback",
                 "title": "兜底方案",
                 "desc": "稳扎稳打也能过",
-                "tags": ["稳健"],
-                "ducks": ["normal", "duck_postman"]
+                "tags": [
+                    "稳健"
+                ],
+                "ducks": [
+                    "normal",
+                    "duck_postman"
+                ]
             }
         ]
     },
@@ -294,13 +397,13 @@
         "id": 10,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 3.0
+                "basePerSec": 3
             },
             "climate": "normal",
             "sunlightSliderValue": 60
         },
         "goal": {
-            "value": 1200.00,
+            "value": 1200,
             "timeLimitSec": 210
         },
         "economy": {
@@ -311,22 +414,38 @@
                 "id": "master_control",
                 "title": "全局掌控",
                 "desc": "管理、修正、长期一起上",
-                "tags": ["高手向"],
-                "ducks": ["dispatcher", "splitter", "inheritor"]
+                "tags": [
+                    "高手向"
+                ],
+                "ducks": [
+                    "dispatcher",
+                    "splitter",
+                    "inheritor"
+                ]
             },
             {
                 "id": "market_allin",
                 "title": "行情全押",
                 "desc": "顺势而为，见好就收",
-                "tags": ["高风险"],
-                "ducks": ["duck_baron", "calibrator"]
+                "tags": [
+                    "高风险"
+                ],
+                "ducks": [
+                    "duck_baron",
+                    "calibrator"
+                ]
             },
             {
                 "id": "safe_clear",
                 "title": "安全通关",
                 "desc": "不追极限，也能稳过",
-                "tags": ["稳健"],
-                "ducks": ["normal", "nightguard"]
+                "tags": [
+                    "稳健"
+                ],
+                "ducks": [
+                    "normal",
+                    "nightguard"
+                ]
             }
         ]
     },
@@ -340,7 +459,7 @@
             "sunlightSliderValue": 70
         },
         "goal": {
-            "value": 1500.00,
+            "value": 1500,
             "timeLimitSec": 210
         },
         "economy": {
@@ -357,7 +476,7 @@
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 2200.00,
+            "value": 2200,
             "timeLimitSec": 210
         },
         "economy": {
@@ -368,13 +487,13 @@
         "id": 13,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 3.0
+                "basePerSec": 3
             },
             "climate": "drought",
             "sunlightSliderValue": 75
         },
         "goal": {
-            "value": 1200.00,
+            "value": 1200,
             "timeLimitSec": 210
         },
         "economy": {
@@ -385,13 +504,13 @@
         "id": 14,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 5.0
+                "basePerSec": 5
             },
             "climate": "normal",
             "sunlightSliderValue": 60
         },
         "goal": {
-            "value": 2800.00,
+            "value": 2800,
             "timeLimitSec": 210
         },
         "economy": {
@@ -408,24 +527,24 @@
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 3000.00,
+            "value": 3000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.10
+            "marketVolatility": 0.1
         }
     },
     {
         "id": 16,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 4.0
+                "basePerSec": 4
             },
             "climate": "normal",
             "sunlightSliderValue": 65
         },
         "goal": {
-            "value": 3500.00,
+            "value": 3500,
             "timeLimitSec": 210
         },
         "economy": {
@@ -442,7 +561,7 @@
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 2500.00,
+            "value": 2500,
             "timeLimitSec": 210
         },
         "economy": {
@@ -453,13 +572,13 @@
         "id": 18,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 6.0
+                "basePerSec": 6
             },
             "climate": "cold",
             "sunlightSliderValue": 50
         },
         "goal": {
-            "value": 4000.00,
+            "value": 4000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -470,13 +589,13 @@
         "id": 19,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 5.0
+                "basePerSec": 5
             },
             "climate": "normal",
             "sunlightSliderValue": 55
         },
         "goal": {
-            "value": 4500.00,
+            "value": 4500,
             "timeLimitSec": 210
         },
         "economy": {
@@ -493,24 +612,24 @@
             "sunlightSliderValue": 75
         },
         "goal": {
-            "value": 6000.00,
+            "value": 6000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.20
+            "marketVolatility": 0.2
         }
     },
     {
         "id": 21,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 5.0
+                "basePerSec": 5
             },
             "climate": "normal",
             "sunlightSliderValue": 75
         },
         "goal": {
-            "value": 5000.00,
+            "value": 5000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -521,13 +640,13 @@
         "id": 22,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 8.0
+                "basePerSec": 8
             },
             "climate": "normal",
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 7000.00,
+            "value": 7000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -544,11 +663,11 @@
             "sunlightSliderValue": 65
         },
         "goal": {
-            "value": 6000.00,
+            "value": 6000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.10
+            "marketVolatility": 0.1
         }
     },
     {
@@ -561,7 +680,7 @@
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 6500.00,
+            "value": 6500,
             "timeLimitSec": 210
         },
         "economy": {
@@ -578,7 +697,7 @@
             "sunlightSliderValue": 70
         },
         "goal": {
-            "value": 8000.00,
+            "value": 8000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -595,7 +714,7 @@
             "sunlightSliderValue": 75
         },
         "goal": {
-            "value": 9000.00,
+            "value": 9000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -606,13 +725,13 @@
         "id": 27,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 4.0
+                "basePerSec": 4
             },
             "climate": "drought",
             "sunlightSliderValue": 55
         },
         "goal": {
-            "value": 7500.00,
+            "value": 7500,
             "timeLimitSec": 210
         },
         "economy": {
@@ -623,30 +742,30 @@
         "id": 28,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 7.0
+                "basePerSec": 7
             },
             "climate": "normal",
             "sunlightSliderValue": 75
         },
         "goal": {
-            "value": 10000.00,
+            "value": 10000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.20
+            "marketVolatility": 0.2
         }
     },
     {
         "id": 29,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 6.0
+                "basePerSec": 6
             },
             "climate": "cold",
             "sunlightSliderValue": 70
         },
         "goal": {
-            "value": 11000.00,
+            "value": 11000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -657,13 +776,13 @@
         "id": 30,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 8.0
+                "basePerSec": 8
             },
             "climate": "normal",
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 13000.00,
+            "value": 13000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -680,11 +799,11 @@
             "sunlightSliderValue": 65
         },
         "goal": {
-            "value": 15000.00,
+            "value": 15000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.10
+            "marketVolatility": 0.1
         }
     },
     {
@@ -697,7 +816,7 @@
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 18000.00,
+            "value": 18000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -714,7 +833,7 @@
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 14000.00,
+            "value": 14000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -725,13 +844,13 @@
         "id": 34,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 9.0
+                "basePerSec": 9
             },
             "climate": "normal",
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 22000.00,
+            "value": 22000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -742,13 +861,13 @@
         "id": 35,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 6.0
+                "basePerSec": 6
             },
             "climate": "cold",
             "sunlightSliderValue": 70
         },
         "goal": {
-            "value": 20000.00,
+            "value": 20000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -759,30 +878,30 @@
         "id": 36,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 5.0
+                "basePerSec": 5
             },
             "climate": "drought",
             "sunlightSliderValue": 60
         },
         "goal": {
-            "value": 18000.00,
+            "value": 18000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.20
+            "marketVolatility": 0.2
         }
     },
     {
         "id": 37,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 7.0
+                "basePerSec": 7
             },
             "climate": "normal",
             "sunlightSliderValue": 75
         },
         "goal": {
-            "value": 25000.00,
+            "value": 25000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -793,13 +912,13 @@
         "id": 38,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 4.0
+                "basePerSec": 4
             },
             "climate": "cold",
             "sunlightSliderValue": 50
         },
         "goal": {
-            "value": 20000.00,
+            "value": 20000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -816,7 +935,7 @@
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 32000.00,
+            "value": 32000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -833,24 +952,24 @@
             "sunlightSliderValue": 70
         },
         "goal": {
-            "value": 40000.00,
+            "value": 40000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.30
+            "marketVolatility": 0.3
         }
     },
     {
         "id": 41,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 8.0
+                "basePerSec": 8
             },
             "climate": "normal",
             "sunlightSliderValue": 75
         },
         "goal": {
-            "value": 50000.00,
+            "value": 50000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -861,17 +980,17 @@
         "id": 42,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 9.0
+                "basePerSec": 9
             },
             "climate": "normal",
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 60000.00,
+            "value": 60000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.10
+            "marketVolatility": 0.1
         }
     },
     {
@@ -884,7 +1003,7 @@
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 55000.00,
+            "value": 55000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -901,7 +1020,7 @@
             "sunlightSliderValue": 70
         },
         "goal": {
-            "value": 70000.00,
+            "value": 70000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -912,13 +1031,13 @@
         "id": 45,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 7.0
+                "basePerSec": 7
             },
             "climate": "cold",
             "sunlightSliderValue": 65
         },
         "goal": {
-            "value": 65000.00,
+            "value": 65000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -929,13 +1048,13 @@
         "id": 46,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 5.0
+                "basePerSec": 5
             },
             "climate": "drought",
             "sunlightSliderValue": 60
         },
         "goal": {
-            "value": 60000.00,
+            "value": 60000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -946,30 +1065,30 @@
         "id": 47,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 12.0
+                "basePerSec": 12
             },
             "climate": "normal",
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 90000.00,
+            "value": 90000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.10
+            "marketVolatility": 0.1
         }
     },
     {
         "id": 48,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 10.0
+                "basePerSec": 10
             },
             "climate": "normal",
             "sunlightSliderValue": 75
         },
         "goal": {
-            "value": 100000.00,
+            "value": 100000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -980,13 +1099,13 @@
         "id": 49,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 8.0
+                "basePerSec": 8
             },
             "climate": "cold",
             "sunlightSliderValue": 70
         },
         "goal": {
-            "value": 95000.00,
+            "value": 95000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -997,30 +1116,30 @@
         "id": 50,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 11.0
+                "basePerSec": 11
             },
             "climate": "normal",
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 120000.00,
+            "value": 120000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.20
+            "marketVolatility": 0.2
         }
     },
     {
         "id": 51,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 13.0
+                "basePerSec": 13
             },
             "climate": "normal",
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 140000.00,
+            "value": 140000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -1031,30 +1150,30 @@
         "id": 52,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 9.0
+                "basePerSec": 9
             },
             "climate": "cold",
             "sunlightSliderValue": 75
         },
         "goal": {
-            "value": 130000.00,
+            "value": 130000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.10
+            "marketVolatility": 0.1
         }
     },
     {
         "id": 53,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 15.0
+                "basePerSec": 15
             },
             "climate": "normal",
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 160000.00,
+            "value": 160000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -1065,13 +1184,13 @@
         "id": 54,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 6.0
+                "basePerSec": 6
             },
             "climate": "drought",
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 110000.00,
+            "value": 110000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -1082,30 +1201,30 @@
         "id": 55,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 14.0
+                "basePerSec": 14
             },
             "climate": "drought",
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 150000.00,
+            "value": 150000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.20
+            "marketVolatility": 0.2
         }
     },
     {
         "id": 56,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 10.0
+                "basePerSec": 10
             },
             "climate": "cold",
             "sunlightSliderValue": 70
         },
         "goal": {
-            "value": 145000.00,
+            "value": 145000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -1116,13 +1235,13 @@
         "id": 57,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 12.0
+                "basePerSec": 12
             },
             "climate": "normal",
             "sunlightSliderValue": 75
         },
         "goal": {
-            "value": 170000.00,
+            "value": 170000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -1133,30 +1252,30 @@
         "id": 58,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 7.0
+                "basePerSec": 7
             },
             "climate": "drought",
             "sunlightSliderValue": 60
         },
         "goal": {
-            "value": 135000.00,
+            "value": 135000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.30
+            "marketVolatility": 0.3
         }
     },
     {
         "id": 59,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 13.0
+                "basePerSec": 13
             },
             "climate": "normal",
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 185000.00,
+            "value": 185000,
             "timeLimitSec": 210
         },
         "economy": {
@@ -1167,357 +1286,357 @@
         "id": 60,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 15.0
+                "basePerSec": 15
             },
             "climate": "normal",
             "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 200000.00,
+            "value": 200000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.40
+            "marketVolatility": 0.4
         }
     },
     {
         "id": 61,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.01056
+                "basePerSec": 12
             },
-            "climate": "cold",
-            "sunlightSliderValue": 66
+            "climate": "normal",
+            "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 103.88,
+            "value": 250000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.05951847014839982
+            "marketVolatility": 0.15
         }
     },
     {
         "id": 62,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.007200000000000001
+                "basePerSec": 15
             },
-            "climate": "cold",
-            "sunlightSliderValue": 45
+            "climate": "normal",
+            "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 71.59,
+            "value": 300000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.03675376706147427
+            "marketVolatility": 0.2
         }
     },
     {
         "id": 63,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.00384
+                "basePerSec": 10
             },
-            "climate": "cold",
-            "sunlightSliderValue": 24
+            "climate": "drought",
+            "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 119.18,
+            "value": 280000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.07150261661031522
+            "marketVolatility": 0.25
         }
     },
     {
         "id": 64,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.0023
+                "basePerSec": 18
             },
-            "climate": "drought",
-            "sunlightSliderValue": 23
+            "climate": "normal",
+            "sunlightSliderValue": 75
         },
         "goal": {
-            "value": 62.83,
+            "value": 400000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.05656865619725371
+            "marketVolatility": 0.1
         }
     },
     {
         "id": 65,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.0102
+                "basePerSec": 14
             },
-            "climate": "normal",
-            "sunlightSliderValue": 51
+            "climate": "cold",
+            "sunlightSliderValue": 70
         },
         "goal": {
-            "value": 51.82,
+            "value": 350000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.0642328618823795
+            "marketVolatility": 0.15
         }
     },
     {
         "id": 66,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.004320000000000001
+                "basePerSec": 16
             },
-            "climate": "cold",
-            "sunlightSliderValue": 27
+            "climate": "normal",
+            "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 121.09,
+            "value": 450000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.06359023879953524
+            "marketVolatility": 0.2
         }
     },
     {
         "id": 67,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.006600000000000001
+                "basePerSec": 20
             },
-            "climate": "drought",
-            "sunlightSliderValue": 66
+            "climate": "normal",
+            "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 59.98,
+            "value": 550000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.05191531664935424
+            "marketVolatility": 0.1
         }
     },
     {
         "id": 68,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.006600000000000001
+                "basePerSec": 10
             },
-            "climate": "normal",
-            "sunlightSliderValue": 33
+            "climate": "drought",
+            "sunlightSliderValue": 60
         },
         "goal": {
-            "value": 53.25,
+            "value": 400000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.034642768713957946
+            "marketVolatility": 0.3
         }
     },
     {
         "id": 69,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.006880000000000001
+                "basePerSec": 18
             },
             "climate": "cold",
-            "sunlightSliderValue": 43
+            "sunlightSliderValue": 75
         },
         "goal": {
-            "value": 113.46,
+            "value": 500000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.03300959645514103
+            "marketVolatility": 0.2
         }
     },
     {
         "id": 70,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.0036
+                "basePerSec": 15
             },
-            "climate": "drought",
-            "sunlightSliderValue": 36
+            "climate": "normal",
+            "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 119.18,
+            "value": 600000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.04275139856341959
+            "marketVolatility": 0.15
         }
     },
     {
         "id": 71,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.0044800000000000005
+                "basePerSec": 18
             },
-            "climate": "cold",
-            "sunlightSliderValue": 28
+            "climate": "normal",
+            "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 135.82,
+            "value": 650000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.033010880432978715
+            "marketVolatility": 0.25
         }
     },
     {
         "id": 72,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.004
+                "basePerSec": 12
             },
-            "climate": "drought",
-            "sunlightSliderValue": 40
+            "climate": "cold",
+            "sunlightSliderValue": 70
         },
         "goal": {
-            "value": 120.59,
+            "value": 600000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.06636449390602706
+            "marketVolatility": 0.2
         }
     },
     {
         "id": 73,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.0024
+                "basePerSec": 20
             },
-            "climate": "drought",
-            "sunlightSliderValue": 24
+            "climate": "normal",
+            "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 76.02,
+            "value": 750000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.030144574593427047
+            "marketVolatility": 0.5
         }
     },
     {
         "id": 74,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.006080000000000001
+                "basePerSec": 15
             },
-            "climate": "cold",
-            "sunlightSliderValue": 38
+            "climate": "drought",
+            "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 102.69,
+            "value": 600000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.04438393561348443
+            "marketVolatility": 0.3
         }
     },
     {
         "id": 75,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.01072
+                "basePerSec": 22
             },
-            "climate": "cold",
-            "sunlightSliderValue": 67
+            "climate": "normal",
+            "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 99.3,
+            "value": 800000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.07752228100904335
+            "marketVolatility": 0.1
         }
     },
     {
         "id": 76,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.0053
+                "basePerSec": 10
             },
-            "climate": "drought",
-            "sunlightSliderValue": 53
+            "climate": "cold",
+            "sunlightSliderValue": 50
         },
         "goal": {
-            "value": 51.64,
+            "value": 550000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.06270212368584349
+            "marketVolatility": 0.15
         }
     },
     {
         "id": 77,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.0042
+                "basePerSec": 20
             },
-            "climate": "drought",
-            "sunlightSliderValue": 42
+            "climate": "normal",
+            "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 99.8,
+            "value": 850000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.09951136614364331
+            "marketVolatility": 0.25
         }
     },
     {
         "id": 78,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.008320000000000001
+                "basePerSec": 15
             },
-            "climate": "cold",
-            "sunlightSliderValue": 52
+            "climate": "drought",
+            "sunlightSliderValue": 70
         },
         "goal": {
-            "value": 97.49,
+            "value": 700000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.07502461501274284
+            "marketVolatility": 0.4
         }
     },
     {
         "id": 79,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.00912
+                "basePerSec": 25
             },
-            "climate": "cold",
-            "sunlightSliderValue": 57
+            "climate": "normal",
+            "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 69.1,
+            "value": 900000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.0905461162401146
+            "marketVolatility": 0.35
         }
     },
     {
         "id": 80,
         "environment": {
             "duckweedGrowth": {
-                "basePerSec": 0.0138
+                "basePerSec": 25
             },
             "climate": "normal",
-            "sunlightSliderValue": 69
+            "sunlightSliderValue": 80
         },
         "goal": {
-            "value": 69.93,
+            "value": 1000000,
             "timeLimitSec": 210
         },
         "economy": {
-            "marketVolatility": 0.09167480579387727
+            "marketVolatility": 0.5
         }
     },
     {

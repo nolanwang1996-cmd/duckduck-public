@@ -11,14 +11,14 @@
         "value": 1
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.5,
-        "incomeMultiplier": 1.2,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 3.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
-        "均衡",
-        "适应性强"
+        "基础鸭子",
+        "新手教学"
       ],
       "personality": {
         "type": "balanced",
@@ -30,22 +30,38 @@
         "conflictThreshold": 8
       },
       "seasonalEffect": {
-        "spring": { "incomeMultiplier": 1.1, "eggRateMultiplier": 1.2 },
-        "summer": { "eatSpeedMultiplier": 1.15, "hungerCostMultiplier": 1.1 },
-        "autumn": { "hungerCostMultiplier": 1.2, "growthMultiplier": 1.1 },
-        "winter": { "incomeMultiplier": 0.9, "eatSpeedMultiplier": 0.85 }
+        "spring": {
+          "incomeMultiplier": 1.1,
+          "eggRateMultiplier": 1.2
+        },
+        "summer": {
+          "eatSpeedMultiplier": 1.15,
+          "hungerCostMultiplier": 1.1
+        },
+        "autumn": {
+          "hungerCostMultiplier": 1.2,
+          "growthMultiplier": 1.1
+        },
+        "winter": {
+          "incomeMultiplier": 0.9,
+          "eatSpeedMultiplier": 0.85
+        }
       },
       "genetics": {
-        "baseStats": { "strength": 5, "endurance": 5, "intelligence": 5 },
+        "baseStats": {
+          "strength": 5,
+          "endurance": 5,
+          "intelligence": 5
+        },
         "inheritable": true
       },
       "environmentResist": {
-        "cold": 0.0,
-        "heat": 0.0,
-        "drought": 0.0,
-        "wind": 0.0
+        "cold": 0,
+        "heat": 0,
+        "drought": 0,
+        "wind": 0
       },
-      "price": 5.00
+      "price": 5
     },
     "cleaner": {
       "id": "cleaner",
@@ -57,14 +73,14 @@
         "value": 2
       },
       "multipliers": {
-        "eatSpeedMultiplier": 3.0,
+        "eatSpeedMultiplier": 3,
         "incomeMultiplier": 0.9,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.5
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1.8
       },
       "skills": [
-        "快速清理",
-        "高效吃浮萍"
+        "吃浮萍贼快",
+        "长肉也较快"
       ],
       "personality": {
         "type": "active",
@@ -76,22 +92,38 @@
         "conflictThreshold": 10
       },
       "seasonalEffect": {
-        "spring": { "incomeMultiplier": 1.0, "eggRateMultiplier": 1.1 },
-        "summer": { "eatSpeedMultiplier": 1.2, "hungerCostMultiplier": 1.15 },
-        "autumn": { "hungerCostMultiplier": 1.1, "growthMultiplier": 1.0 },
-        "winter": { "incomeMultiplier": 0.85, "eatSpeedMultiplier": 0.8 }
+        "spring": {
+          "incomeMultiplier": 1,
+          "eggRateMultiplier": 1.1
+        },
+        "summer": {
+          "eatSpeedMultiplier": 1.2,
+          "hungerCostMultiplier": 1.15
+        },
+        "autumn": {
+          "hungerCostMultiplier": 1.1,
+          "growthMultiplier": 1
+        },
+        "winter": {
+          "incomeMultiplier": 0.85,
+          "eatSpeedMultiplier": 0.8
+        }
       },
       "genetics": {
-        "baseStats": { "strength": 7, "endurance": 6, "intelligence": 4 },
+        "baseStats": {
+          "strength": 7,
+          "endurance": 6,
+          "intelligence": 4
+        },
         "inheritable": true
       },
       "environmentResist": {
         "cold": -0.1,
-        "heat": 0.0,
-        "drought": 0.0,
-        "wind": 0.0
+        "heat": 0,
+        "drought": 0,
+        "wind": 0
       },
-      "price": 7.00
+      "price": 7
     },
     "golden": {
       "id": "golden",
@@ -103,8 +135,8 @@
         "value": 3
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 2.5,
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1.5,
         "hungerCostMultiplier": 1.2,
         "growthMultiplier": 1.5
       },
@@ -118,17 +150,33 @@
       },
       "socialBehavior": {
         "type": "competitive",
-        "groupBonus": 0.0,
+        "groupBonus": 0,
         "conflictThreshold": 5
       },
       "seasonalEffect": {
-        "spring": { "incomeMultiplier": 1.3, "eggRateMultiplier": 1.4 },
-        "summer": { "eatSpeedMultiplier": 0.85, "hungerCostMultiplier": 1.3 },
-        "autumn": { "hungerCostMultiplier": 1.3, "growthMultiplier": 0.8 },
-        "winter": { "incomeMultiplier": 1.2, "eatSpeedMultiplier": 0.75 }
+        "spring": {
+          "incomeMultiplier": 1.3,
+          "eggRateMultiplier": 1.4
+        },
+        "summer": {
+          "eatSpeedMultiplier": 0.85,
+          "hungerCostMultiplier": 1.3
+        },
+        "autumn": {
+          "hungerCostMultiplier": 1.3,
+          "growthMultiplier": 0.8
+        },
+        "winter": {
+          "incomeMultiplier": 1.2,
+          "eatSpeedMultiplier": 0.75
+        }
       },
       "genetics": {
-        "baseStats": { "strength": 4, "endurance": 5, "intelligence": 8 },
+        "baseStats": {
+          "strength": 4,
+          "endurance": 5,
+          "intelligence": 8
+        },
         "inheritable": true
       },
       "environmentResist": {
@@ -137,7 +185,7 @@
         "drought": -0.1,
         "wind": -0.05
       },
-      "price": 12.00
+      "price": 50
     },
     "diet": {
       "id": "diet",
@@ -146,17 +194,17 @@
       "sprite": "images/duck/duckduck_diet.png",
       "unlock": {
         "type": "level",
-        "value": 4
+        "value": 5
       },
       "multipliers": {
-        "eatSpeedMultiplier": 0.8,
-        "incomeMultiplier": 1.0,
+        "eatSpeedMultiplier": 0.1,
+        "incomeMultiplier": 1,
         "hungerCostMultiplier": 0.1,
         "growthMultiplier": 1.2
       },
       "skills": [
         "维护成本更低",
-        "更耐久的运营型"
+        "没浮萍吃也能下单"
       ],
       "personality": {
         "type": "lazy",
@@ -164,17 +212,33 @@
       },
       "socialBehavior": {
         "type": "neutral",
-        "groupBonus": 0.0,
+        "groupBonus": 0,
         "conflictThreshold": 12
       },
       "seasonalEffect": {
-        "spring": { "incomeMultiplier": 0.95, "eggRateMultiplier": 1.0 },
-        "summer": { "eatSpeedMultiplier": 0.9, "hungerCostMultiplier": 0.7 },
-        "autumn": { "hungerCostMultiplier": 0.6, "growthMultiplier": 1.05 },
-        "winter": { "incomeMultiplier": 0.95, "eatSpeedMultiplier": 0.88 }
+        "spring": {
+          "incomeMultiplier": 0.95,
+          "eggRateMultiplier": 1
+        },
+        "summer": {
+          "eatSpeedMultiplier": 0.9,
+          "hungerCostMultiplier": 0.7
+        },
+        "autumn": {
+          "hungerCostMultiplier": 0.6,
+          "growthMultiplier": 1.05
+        },
+        "winter": {
+          "incomeMultiplier": 0.95,
+          "eatSpeedMultiplier": 0.88
+        }
       },
       "genetics": {
-        "baseStats": { "strength": 5, "endurance": 8, "intelligence": 5 },
+        "baseStats": {
+          "strength": 5,
+          "endurance": 8,
+          "intelligence": 5
+        },
         "inheritable": true
       },
       "environmentResist": {
@@ -183,7 +247,7 @@
         "drought": 0.2,
         "wind": 0.1
       },
-      "price": 6.50
+      "price": 6.5
     },
     "cold_resistant": {
       "id": "cold_resistant",
@@ -192,7 +256,7 @@
       "sprite": "images/duck/duckduck_Cold.png",
       "unlock": {
         "type": "level",
-        "value": 5
+        "value": 4
       },
       "multipliers": {
         "eatSpeedMultiplier": 1.3,
@@ -215,13 +279,29 @@
         "conflictThreshold": 9
       },
       "seasonalEffect": {
-        "spring": { "incomeMultiplier": 1.05, "eggRateMultiplier": 1.1 },
-        "summer": { "eatSpeedMultiplier": 1.0, "hungerCostMultiplier": 1.05 },
-        "autumn": { "hungerCostMultiplier": 1.0, "growthMultiplier": 1.05 },
-        "winter": { "incomeMultiplier": 1.1, "eatSpeedMultiplier": 1.15 }
+        "spring": {
+          "incomeMultiplier": 1.05,
+          "eggRateMultiplier": 1.1
+        },
+        "summer": {
+          "eatSpeedMultiplier": 1,
+          "hungerCostMultiplier": 1.05
+        },
+        "autumn": {
+          "hungerCostMultiplier": 1,
+          "growthMultiplier": 1.05
+        },
+        "winter": {
+          "incomeMultiplier": 1.1,
+          "eatSpeedMultiplier": 1.15
+        }
       },
       "genetics": {
-        "baseStats": { "strength": 6, "endurance": 7, "intelligence": 5 },
+        "baseStats": {
+          "strength": 6,
+          "endurance": 7,
+          "intelligence": 5
+        },
         "inheritable": true
       },
       "environmentResist": {
@@ -230,7 +310,7 @@
         "drought": 0.1,
         "wind": 0.2
       },
-      "price": 10.00
+      "price": 10
     },
     "night": {
       "id": "night",
@@ -244,14 +324,14 @@
       "multipliers": {
         "eatSpeedMultiplier": 2.5,
         "incomeMultiplier": 1.3,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 2.0
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 2
       },
       "skills": [
         "夜间更活跃",
         "夜晚吃速更稳"
       ],
-      "price": 8.50
+      "price": 8.5
     },
     "saver": {
       "id": "saver",
@@ -260,7 +340,7 @@
       "sprite": "images/duck/duckduck_Saver.png",
       "unlock": {
         "type": "level",
-        "value": 4
+        "value": 7
       },
       "multipliers": {
         "eatSpeedMultiplier": 0.95,
@@ -272,7 +352,7 @@
         "更省维护",
         "收益更稳"
       ],
-      "price": 7.50
+      "price": 7.5
     },
     "filter": {
       "id": "filter",
@@ -281,11 +361,11 @@
       "sprite": "images/duck/duckduck_Filter.png",
       "unlock": {
         "type": "level",
-        "value": 7
+        "value": 8
       },
       "multipliers": {
-        "eatSpeedMultiplier": 3.0,
-        "incomeMultiplier": 1.0,
+        "eatSpeedMultiplier": 3,
+        "incomeMultiplier": 1,
         "hungerCostMultiplier": 0.9,
         "growthMultiplier": 1.8
       },
@@ -293,7 +373,7 @@
         "更擅长净化",
         "应对污染更从容"
       ],
-      "price": 9.00
+      "price": 9
     },
     "breeder": {
       "id": "breeder",
@@ -302,19 +382,19 @@
       "sprite": "images/duck/duckduck_Breeder.png",
       "unlock": {
         "type": "level",
-        "value": 8
+        "value": 9
       },
       "multipliers": {
         "eatSpeedMultiplier": 1.5,
         "incomeMultiplier": 0.5,
         "hungerCostMultiplier": 1.2,
-        "growthMultiplier": 5.0
+        "growthMultiplier": 5
       },
       "skills": [
         "成长更快",
         "更容易繁衍"
       ],
-      "price": 11.00
+      "price": 11
     },
     "gambler": {
       "id": "gambler",
@@ -323,10 +403,10 @@
       "sprite": "images/duck/duckduck_Gambler.png",
       "unlock": {
         "type": "level",
-        "value": 10
+        "value": 11
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
+        "eatSpeedMultiplier": 1,
         "incomeMultiplier": 1.5,
         "hungerCostMultiplier": 1.5,
         "growthMultiplier": 0.8
@@ -335,7 +415,7 @@
         "高风险高收益",
         "收益更偏极端"
       ],
-      "price": 15.00
+      "price": 15
     },
     "elder": {
       "id": "elder",
@@ -344,11 +424,11 @@
       "sprite": "images/duck/duckduck_Elder.png",
       "unlock": {
         "type": "level",
-        "value": 9
+        "value": 10
       },
       "multipliers": {
         "eatSpeedMultiplier": 0.5,
-        "incomeMultiplier": 3.0,
+        "incomeMultiplier": 3,
         "hungerCostMultiplier": 0.8,
         "growthMultiplier": 0.5
       },
@@ -356,7 +436,7 @@
         "经验加成",
         "更擅长长期运营"
       ],
-      "price": 13.00
+      "price": 13
     },
     "duck_iron": {
       "id": "duck_iron",
@@ -368,15 +448,15 @@
         "value": 2
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "更耐造"
       ],
-      "price": 6.50
+      "price": 6.5
     },
     "duck_lantern": {
       "id": "duck_lantern",
@@ -388,15 +468,15 @@
         "value": 2
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "夜间照明"
       ],
-      "price": 7.00
+      "price": 7
     },
     "duck_scarf": {
       "id": "duck_scarf",
@@ -408,15 +488,15 @@
         "value": 2
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "更抗寒"
       ],
-      "price": 6.50
+      "price": 6.5
     },
     "duck_box": {
       "id": "duck_box",
@@ -428,15 +508,15 @@
         "value": 2
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "自带收纳"
       ],
-      "price": 6.00
+      "price": 6
     },
     "duck_diver": {
       "id": "duck_diver",
@@ -448,10 +528,10 @@
         "value": 2
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "擅长潜行"
@@ -467,10 +547,10 @@
         "value": 2
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "自带排面"
@@ -486,10 +566,10 @@
         "value": 2
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "更会照顾同伴"
@@ -505,10 +585,10 @@
         "value": 2
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "行动更勤快"
@@ -524,10 +604,10 @@
         "value": 3
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "擅长转化"
@@ -543,10 +623,10 @@
         "value": 3
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "更警觉"
@@ -562,10 +642,10 @@
         "value": 3
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "更会做饭"
@@ -581,10 +661,10 @@
         "value": 3
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "更懂生态"
@@ -600,10 +680,10 @@
         "value": 3
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "更有探索欲"
@@ -619,10 +699,10 @@
         "value": 3
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "擅长修理"
@@ -638,10 +718,10 @@
         "value": 3
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "情绪更稳定"
@@ -657,10 +737,10 @@
         "value": 3
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "更有条理"
@@ -676,10 +756,10 @@
         "value": 4
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "更爱冒险"
@@ -695,10 +775,10 @@
         "value": 4
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "更耐用"
@@ -714,10 +794,10 @@
         "value": 4
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "更懂水域"
@@ -733,10 +813,10 @@
         "value": 4
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "小把戏很多"
@@ -752,10 +832,10 @@
         "value": 4
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "适应不同环境"
@@ -771,10 +851,10 @@
         "value": 4
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "节奏更稳定"
@@ -790,10 +870,10 @@
         "value": 4
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "更有仪式感"
@@ -809,10 +889,10 @@
         "value": 4
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 1
       },
       "skills": [
         "更懂培育"
@@ -851,7 +931,7 @@
         "eatSpeedMultiplier": 1.5,
         "incomeMultiplier": 1.1,
         "hungerCostMultiplier": 0.8,
-        "growthMultiplier": 2.0
+        "growthMultiplier": 2
       },
       "skills": [
         "降低管理压力"
@@ -867,9 +947,9 @@
         "value": 16
       },
       "multipliers": {
-        "eatSpeedMultiplier": 3.0,
+        "eatSpeedMultiplier": 3,
         "incomeMultiplier": 1.5,
-        "hungerCostMultiplier": 1.0,
+        "hungerCostMultiplier": 1,
         "growthMultiplier": 1.2
       },
       "skills": [
@@ -886,9 +966,9 @@
         "value": 18
       },
       "multipliers": {
-        "eatSpeedMultiplier": 2.0,
+        "eatSpeedMultiplier": 2,
         "incomeMultiplier": 1.8,
-        "hungerCostMultiplier": 1.0,
+        "hungerCostMultiplier": 1,
         "growthMultiplier": 1.5
       },
       "coldResist": true,
@@ -906,10 +986,10 @@
         "value": 20
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
+        "eatSpeedMultiplier": 1,
         "incomeMultiplier": 1.2,
         "hungerCostMultiplier": 0.6,
-        "growthMultiplier": 1.0
+        "growthMultiplier": 1
       },
       "skills": [
         "缓冲失败压力"
@@ -925,10 +1005,10 @@
         "value": 22
       },
       "multipliers": {
-        "eatSpeedMultiplier": 5.0,
+        "eatSpeedMultiplier": 5,
         "incomeMultiplier": 1.6,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 2.0
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 2
       },
       "skills": [
         "效率换稳定"
@@ -947,13 +1027,13 @@
         "eatSpeedMultiplier": 2.5,
         "incomeMultiplier": 1.8,
         "hungerCostMultiplier": 0.8,
-        "growthMultiplier": 2.0
+        "growthMultiplier": 2
       },
       "environmentResist": {
-        "cold": 1.0,
-        "heat": 1.0,
-        "drought": 1.0,
-        "wind": 1.0
+        "cold": 1,
+        "heat": 1,
+        "drought": 1,
+        "wind": 1
       },
       "skills": [
         "多环境适应"
@@ -988,9 +1068,9 @@
         "value": 31
       },
       "multipliers": {
-        "eatSpeedMultiplier": 2.0,
+        "eatSpeedMultiplier": 2,
         "incomeMultiplier": 2.5,
-        "hungerCostMultiplier": 1.0,
+        "hungerCostMultiplier": 1,
         "growthMultiplier": 1.8
       },
       "socialBehavior": {
@@ -1012,7 +1092,7 @@
         "value": 34
       },
       "multipliers": {
-        "eatSpeedMultiplier": 3.0,
+        "eatSpeedMultiplier": 3,
         "incomeMultiplier": 1.4,
         "hungerCostMultiplier": 0.9,
         "growthMultiplier": 1.6
@@ -1032,8 +1112,8 @@
       },
       "multipliers": {
         "eatSpeedMultiplier": 1.8,
-        "incomeMultiplier": 3.0,
-        "hungerCostMultiplier": 1.0,
+        "incomeMultiplier": 3,
+        "hungerCostMultiplier": 1,
         "growthMultiplier": 2.5
       },
       "skills": [
@@ -1050,10 +1130,10 @@
         "value": 38
       },
       "multipliers": {
-        "eatSpeedMultiplier": 2.0,
-        "incomeMultiplier": 2.0,
-        "hungerCostMultiplier": 0.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 2,
+        "incomeMultiplier": 2,
+        "hungerCostMultiplier": 0,
+        "growthMultiplier": 1
       },
       "skills": [
         "止损能力"
@@ -1072,7 +1152,7 @@
         "eatSpeedMultiplier": 1.5,
         "incomeMultiplier": 3.5,
         "hungerCostMultiplier": 0.9,
-        "growthMultiplier": 4.0
+        "growthMultiplier": 4
       },
       "skills": [
         "长期积累"
@@ -1088,10 +1168,10 @@
         "value": 44
       },
       "multipliers": {
-        "eatSpeedMultiplier": 4.0,
-        "incomeMultiplier": 2.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 2.0
+        "eatSpeedMultiplier": 4,
+        "incomeMultiplier": 2,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 2
       },
       "skills": [
         "效率稳定"
@@ -1107,10 +1187,10 @@
         "value": 47
       },
       "multipliers": {
-        "eatSpeedMultiplier": 6.0,
-        "incomeMultiplier": 5.0,
-        "hungerCostMultiplier": 4.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 6,
+        "incomeMultiplier": 5,
+        "hungerCostMultiplier": 4,
+        "growthMultiplier": 1
       },
       "skills": [
         "极限收益"
@@ -1126,9 +1206,9 @@
         "value": 50
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
+        "eatSpeedMultiplier": 1,
         "incomeMultiplier": 2.5,
-        "hungerCostMultiplier": 0.0,
+        "hungerCostMultiplier": 0,
         "growthMultiplier": 1.5
       },
       "skills": [
@@ -1145,10 +1225,10 @@
         "value": 61
       },
       "multipliers": {
-        "eatSpeedMultiplier": 0.8,
-        "incomeMultiplier": 0.75,
-        "hungerCostMultiplier": 0.6,
-        "growthMultiplier": 0.95
+        "eatSpeedMultiplier": 3,
+        "incomeMultiplier": 5,
+        "hungerCostMultiplier": 0.5,
+        "growthMultiplier": 2
       },
       "skills": [
         "系统熔断"
@@ -1164,10 +1244,10 @@
         "value": 64
       },
       "multipliers": {
-        "eatSpeedMultiplier": 0.85,
-        "incomeMultiplier": 0.8,
-        "hungerCostMultiplier": 1.25,
-        "growthMultiplier": 1.2
+        "eatSpeedMultiplier": 0.5,
+        "incomeMultiplier": 10,
+        "hungerCostMultiplier": 5,
+        "growthMultiplier": 1
       },
       "skills": [
         "牺牲换稳定"
@@ -1183,10 +1263,10 @@
         "value": 67
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.2,
-        "incomeMultiplier": 0.9,
-        "hungerCostMultiplier": 1.3,
-        "growthMultiplier": 0.9
+        "eatSpeedMultiplier": 10,
+        "incomeMultiplier": 3,
+        "hungerCostMultiplier": 1.5,
+        "growthMultiplier": 3
       },
       "skills": [
         "残局处理"
@@ -1202,10 +1282,10 @@
         "value": 70
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
-        "hungerCostMultiplier": 1.0,
-        "growthMultiplier": 1.0
+        "eatSpeedMultiplier": 4,
+        "incomeMultiplier": 4,
+        "hungerCostMultiplier": 1,
+        "growthMultiplier": 4
       },
       "skills": [
         "对冲极端"
@@ -1221,10 +1301,10 @@
         "value": 73
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.1,
-        "incomeMultiplier": 1.4,
-        "hungerCostMultiplier": 1.5,
-        "growthMultiplier": 0.85
+        "eatSpeedMultiplier": 2,
+        "incomeMultiplier": 8,
+        "hungerCostMultiplier": 3,
+        "growthMultiplier": 5
       },
       "skills": [
         "事件博弈"
@@ -1262,7 +1342,7 @@
         "eatSpeedMultiplier": 0.95,
         "incomeMultiplier": 0.95,
         "hungerCostMultiplier": 0.85,
-        "growthMultiplier": 1.0
+        "growthMultiplier": 1
       },
       "skills": [
         "局势判断"
@@ -1278,10 +1358,10 @@
         "value": 80
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.15,
-        "incomeMultiplier": 1.6,
-        "hungerCostMultiplier": 1.7,
-        "growthMultiplier": 0.75
+        "eatSpeedMultiplier": 5,
+        "incomeMultiplier": 20,
+        "hungerCostMultiplier": 2,
+        "growthMultiplier": 5
       },
       "skills": [
         "最后冲刺"
@@ -1297,10 +1377,10 @@
         "value": 81
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
+        "eatSpeedMultiplier": 1,
         "incomeMultiplier": 0.95,
         "hungerCostMultiplier": 0.85,
-        "growthMultiplier": 1.0
+        "growthMultiplier": 1
       },
       "skills": [
         "事件预期"
@@ -1319,7 +1399,7 @@
         "eatSpeedMultiplier": 0.95,
         "incomeMultiplier": 0.95,
         "hungerCostMultiplier": 0.75,
-        "growthMultiplier": 1.0
+        "growthMultiplier": 1
       },
       "skills": [
         "结算缓冲"
@@ -1335,7 +1415,7 @@
         "value": 87
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
+        "eatSpeedMultiplier": 1,
         "incomeMultiplier": 1.05,
         "hungerCostMultiplier": 0.95,
         "growthMultiplier": 0.9
@@ -1392,10 +1472,10 @@
         "value": 96
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
         "hungerCostMultiplier": 0.85,
-        "growthMultiplier": 1.0
+        "growthMultiplier": 1
       },
       "skills": [
         "风险对冲"
@@ -1414,7 +1494,7 @@
         "eatSpeedMultiplier": 0.95,
         "incomeMultiplier": 0.9,
         "hungerCostMultiplier": 0.8,
-        "growthMultiplier": 1.0
+        "growthMultiplier": 1
       },
       "skills": [
         "系统整理"
@@ -1430,10 +1510,10 @@
         "value": 100
       },
       "multipliers": {
-        "eatSpeedMultiplier": 1.0,
-        "incomeMultiplier": 1.0,
+        "eatSpeedMultiplier": 1,
+        "incomeMultiplier": 1,
         "hungerCostMultiplier": 0.9,
-        "growthMultiplier": 1.0
+        "growthMultiplier": 1
       },
       "skills": [
         "极端平衡"

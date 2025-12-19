@@ -70,10 +70,10 @@ const TIPS_POOL = [
         if (fieldDucks.length === 0) return false;
         const primeCount = fieldDucks.filter(d => {
             const growth = d.growth !== undefined ? d.growth : (d.age || 0);
-            return growth >= 40 && growth <= 80;
+            return growth >= 50 && growth <= 70; // 🟢 黄金段改为50-70%
         }).length;
         return primeCount > fieldDucks.length * 0.5;
-    }, text: '⭐ 提示：黄金阶段的鸭子收益最高，是赚钱的黄金时期' },
+    }, text: '⭐ 提示：成长值50-70%的鸭子最值钱！超过80%就会贬值，记得及时出售' },
     
     // 夜晚相关
     { condition: (s) => s.isNight === true, text: '🌙 提示：夜晚鸭子效率降低，可以使用萤火虫或看广告跳过' },
@@ -122,6 +122,35 @@ const TIPS_POOL = [
         const gooseCount = s.ducks.filter(d => d && d.onField && d.type === 'goose').length;
         return gooseCount > 0;
     }, text: '🦢 提示：天鹅只吃开花的荷花，但产出的钻石价值很高' },
+    
+    // 🟢 前5关特殊提示：关卡记录的通关目标
+    { condition: (s) => {
+        const currentLevel = (s.levelIndex ?? 0) + 1;
+        return currentLevel <= 5 && currentLevel > 0;
+    }, text: '📊 提示：关卡记录的通关目标是以当关的净利润来统计的' },
+    
+    // 🟢 鸭子成长值价格提示
+    { condition: (s) => {
+        const fieldDucks = s.ducks.filter(d => d && d.onField);
+        if (fieldDucks.length === 0) return false;
+        // 检查是否有成长值在50-70%之间的鸭子（最值钱区间）
+        const primeDucks = fieldDucks.filter(d => {
+            const growth = d.growth !== undefined ? d.growth : (d.age || 0);
+            return growth >= 50 && growth <= 70;
+        });
+        return primeDucks.length > 0;
+    }, text: '⭐ 提示：成长值50-70%的鸭子最值钱！一旦超过80%就会贬值，记得及时出售' },
+    
+    { condition: (s) => {
+        const fieldDucks = s.ducks.filter(d => d && d.onField);
+        if (fieldDucks.length === 0) return false;
+        // 检查是否有成长值超过80%的鸭子（已贬值）
+        const oldDucks = fieldDucks.filter(d => {
+            const growth = d.growth !== undefined ? d.growth : (d.age || 0);
+            return growth > 80;
+        });
+        return oldDucks.length > 0;
+    }, text: '⚠️ 提示：成长值超过80%的鸭子已经贬值，价格会大幅下降，建议尽快出售' },
     
     // 默认提示（当没有其他条件满足时）
     { condition: () => true, text: '💡 提示：合理搭配公母鸭子，平衡成长速度和产蛋收益' }

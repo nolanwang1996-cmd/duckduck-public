@@ -6,7 +6,7 @@ const { screenWidth, screenHeight, ctx } = require('../env.js');
 const { CONF } = require('../config.js');
 const { IMG, AUDIO, getPondBackgroundImage: getPondBg } = require('../resources.js');
 const { drawText, drawBackgroundCover } = require('../utils.js');
-const { state, spawnParticle, spawnFloatText, showMsg, Plant, Drifter, computeDuckEffectiveMultipliers } = require('../model.js');
+const { state, spawnPlants, spawnParticle, spawnFloatText, showMsg, Plant, Drifter, computeDuckEffectiveMultipliers } = require('../model.js');
 const { 
     saveGame, updateEcosystem, checkEmergency, checkEcologicalCrisis, 
     updateDecaySystem, updateMarketSystem, checkLevelComplete,
@@ -45,23 +45,33 @@ function getPondBackgroundImage() {
 function drawWeatherOverlay() {
     const env = state.env || {};
     let overlay = null;
-    if (env.weather === 'rain') overlay = IMG.overlay_rain;
-    else if (env.weather === 'cold') overlay = IMG.overlay_snow;
-    else if (env.weather === 'fog') overlay = IMG.overlay_fog;
-    else if (env.weather === 'heat') overlay = IMG.overlay_heat;
+    let weatherType = env.weather || 'normal';
+    
+    // 🟢 [天气视觉效果] 优先使用季节天气（如果存在），否则使用关卡天气
+    // 这样可以在关卡天气为 normal 时显示季节效果（如冬天下雪）
+    if (env.seasonalWeather && (weatherType === 'normal' || !weatherType)) {
+        weatherType = env.seasonalWeather;
+    }
+    
+    // 根据天气类型选择对应的叠加层
+    if (weatherType === 'rain') overlay = IMG.overlay_rain;
+    else if (weatherType === 'cold') overlay = IMG.overlay_snow;
+    else if (weatherType === 'fog') overlay = IMG.overlay_fog;
+    else if (weatherType === 'heat') overlay = IMG.overlay_heat;
+    
     if (!overlay || !overlay.complete) return;
 
     ctx.save();
     let alpha = 0.30;
-    if (env.weather === 'rain') alpha = 0.35;
-    if (env.weather === 'cold') alpha = 0.32;
-    if (env.weather === 'fog') alpha = 0.45;
-    if (env.weather === 'heat') alpha = 0.22;
+    if (weatherType === 'rain') alpha = 0.35;
+    if (weatherType === 'cold') alpha = 0.32;
+    if (weatherType === 'fog') alpha = 0.45;
+    if (weatherType === 'heat') alpha = 0.22;
     ctx.globalAlpha = alpha;
 
     const w = screenWidth;
     const h = screenHeight;
-    const speed = (env.weather === 'rain') ? 3 : (env.weather === 'cold') ? 1 : 0.6;
+    const speed = (weatherType === 'rain') ? 3 : (weatherType === 'cold') ? 1 : 0.6;
     const offY = Math.floor((state.frameCount * speed) % h);
 
     try {
@@ -166,8 +176,32 @@ function updateDuckweedSystem() {
     const effects = applyPondStateEffects();
     
     if (!state.duckweedGrowthAcc) state.duckweedGrowthAcc = 0;
-    // 应用浮萍生长倍率
+    
+    // 🟢 [阳光系统] 根据玩家调整的阳光值实时计算浮萍生长速率
     let baseGrowthPerSec = state.levelDuckweedGrowthPerSec || 0;
+    
+    // 如果有关卡配置的阳光基准值，根据玩家当前调整的阳光值实时计算
+    if (state.levelSunlightConfigValue !== undefined && state.levelDuckweedGrowthBasePerSec !== undefined) {
+        const configSunlight = state.levelSunlightConfigValue;  // 配置的阳光值（基准）
+        const currentSunlight = Math.max(0, Math.min(100, state.sunlight || configSunlight));  // 玩家当前调整的阳光值
+        const baseGrowthRate = state.levelDuckweedGrowthBasePerSec;  // 基于配置阳光值计算的基准生长速率
+        
+        // 🟢 [阳光系统] 使用相对倍率：当前生长速率 = 基准生长速率 * (当前阳光值 / 配置阳光值)
+        // 这样配置值作为基准，玩家调整是相对变化
+        // 例如：配置75，基准0.015；玩家调到80，实际 = 0.015 * (80/75) = 0.016
+        if (configSunlight > 0) {
+            const sunlightRatio = currentSunlight / configSunlight;
+            baseGrowthPerSec = baseGrowthRate * sunlightRatio;
+        } else {
+            // 如果配置值为0，使用绝对计算方式
+            const sunlightSensitivity = state.levelSunlightSensitivity || 1.0;
+            const sunlightFactor = (currentSunlight / 100) * sunlightSensitivity;
+            const absoluteBaseGrowthRate = 0.02;  // 基础生长速率
+            baseGrowthPerSec = absoluteBaseGrowthRate * sunlightFactor;
+        }
+    }
+    
+    // 应用浮萍生长倍率（环境效果等）
     let adjustedGrowthPerSec = baseGrowthPerSec * (effects.duckweedGrowthMul || 1.0);
     let growthPerFrame = adjustedGrowthPerSec / 60;
     state.duckweedGrowthAcc += growthPerFrame;
@@ -179,7 +213,6 @@ function updateDuckweedSystem() {
     }
     if (k > 0) {
         let actualSpawn = Math.min(k, MAX_SPAWN_PER_FRAME);
-        const { spawnPlants } = require('../model.js');
         spawnPlants(actualSpawn);
         state.duckweedGrowthAcc -= actualSpawn;
     }
@@ -187,19 +220,20 @@ function updateDuckweedSystem() {
     if (state.frameCount % 60 === 0) {
         let cap = state.levelConfig ? (state.levelDuckweedCap || CONF.DENSITY_CAP || 200)
                                     : (CONF.DENSITY_CAP || 200);
-        let count = state.plants.length;
-        state.overflowPlants = Math.max(0, count - cap);
+        // 🟢 [修复] overflowPlants 用作“不可见浮萍计数”，不要在这里用 cap 覆盖它
+        // 爆仓/污染判断应基于总量（可见 + overflow）
+        let count = state.plants.length + (state.overflowPlants || 0);
         
         const density = count / cap;
         
-        if (density > 0.8) {
+        if (density >= 1.0) { // 🟢 罚款阈值改为100%：从0.8改为1.0
             if (!state.dangerState) {
                 state.dangerState = {
                     active: true,
                     startTime: state.frameCount,
                     warningShown: false
                 };
-                showMsg("⚠️ 危险！浮萍密度超过80%！");
+                showMsg("⚠️ 危险！浮萍密度达到100%！");
                 const { vibrate } = require('../utils.js');
                 vibrate('heavy');
             }
@@ -265,12 +299,70 @@ function updateDayNight() {
             state.env.timeOfDay = 'day';
         }
     }
+    
+    // 🟢 [季节系统] 根据游戏时间计算当前季节
+    // 每个季节持续 1800 帧（30秒），循环：spring -> summer -> autumn -> winter
+    if (!state.currentSeason) {
+        state.currentSeason = 'spring'; // 默认春季
+    }
+    
+    // 根据关卡时间或总游戏时间计算季节
+    const seasonCycle = 7200; // 4个季节 × 1800帧 = 7200帧（2分钟一个完整循环）
+    const timeBase = state.frameCount || 0;
+    const seasonIndex = Math.floor((timeBase % seasonCycle) / 1800);
+    
+    const seasons = ['spring', 'summer', 'autumn', 'winter'];
+    const newSeason = seasons[seasonIndex];
+    
+    if (newSeason !== state.currentSeason) {
+        state.currentSeason = newSeason;
+        // 🟢 [调试] 输出季节变化（每5秒输出一次，避免刷屏）
+        if (state.frameCount % 300 === 0) {
+            console.log(`[季节系统] 当前季节: ${state.currentSeason}`);
+        }
+    }
+    
+    // 🟢 [天气视觉效果] 根据季节自动设置天气视觉效果（如果关卡没有强制设置）
+    // 注意：这不会覆盖关卡配置的天气，只是添加视觉效果
+    if (state.env && !state.levelClimateType && !state.event?.active) {
+        // 只有在关卡没有强制天气类型且没有事件时，才根据季节设置视觉效果
+        const seasonWeatherMap = {
+            'spring': 'normal',  // 春天：正常天气
+            'summer': 'heat',    // 夏天：炎热（可选：显示热浪效果）
+            'autumn': 'normal',  // 秋天：正常天气（可选：显示雾效果）
+            'winter': 'cold'     // 冬天：下雪
+        };
+        
+        // 如果当前天气是 normal，则根据季节设置视觉效果
+        if (state.env.weather === 'normal' || !state.env.weather) {
+            const seasonWeather = seasonWeatherMap[state.currentSeason] || 'normal';
+            // 只在天气为 normal 时应用季节视觉效果，避免覆盖关卡配置
+            if (seasonWeather !== 'normal') {
+                state.env.seasonalWeather = seasonWeather; // 保存季节天气（用于视觉效果）
+            } else {
+                state.env.seasonalWeather = null;
+            }
+        } else {
+            // 如果关卡已经设置了天气，清除季节天气
+            state.env.seasonalWeather = null;
+        }
+    }
 }
 
 /**
  * 更新游戏逻辑
  */
 function updateGameScreen() {
+    // 🧪 [自动化测试] 创建检查点
+    try {
+        const { createCheckpoint } = require('../test_automation.js');
+        if (state.frameCount && state.frameCount % 300 === 0) {  // 每5秒一次
+            createCheckpoint(`update_${state.frameCount}`);
+        }
+    } catch (e) {
+        // 忽略测试系统错误
+    }
+    
     // 只在 playing 场景且未暂停时更新
     if (state.scene !== 'playing' || state.isPausedForAd) {
         return;
@@ -569,125 +661,246 @@ function updateGameScreen() {
  * 绘制游戏屏幕
  */
 function drawGameScreen() {
-    // 更新动画
-    updateAnimations();
-    
-    // 特殊场景处理（这些场景应该在 game screen 中）
-    if (state.scene === 'shop') {
-        drawBackgroundCover(getPondBackgroundImage());
-        state.plants.forEach(p => { if(p.isLotus) p.draw(true); });
-        state.ducks.forEach(d => { if (d.onField) d.draw(); });
-        drawShop();
-        drawWeatherOverlay();
-        return;
-    }
-    
-    // 背景（start 场景不应该在 game screen，但保留作为兼容）
-    if (state.scene === 'start') {
-        // start 场景应该由 lobby screen 处理，这里不应该到达
-        drawBackgroundCover(IMG.bg_lobby);
-        return;
-    }
-    
-    drawBackgroundCover(getPondBackgroundImage());
-    
-    // 🟢 [性能优化] 复用缓存的密度计算结果（避免重复计算）
-    const { visualDensity, penaltyDensity } = state._cachedDensity || { visualDensity: 0, penaltyDensity: 0 };
-    
-    // 绘制夜晚遮罩
-    drawNightOverlay();
-    
-    // 绘制游戏世界（仅在非 start 场景）
-    if (state.scene !== 'start') {
-        // 🟢 [性能优化] 植物绘制优化：使用for循环 + 视口剔除
-        const plants = state.plants;
-        const plantCount = plants.length;
-        const shouldOptimize = plantCount > 600; // 降低阈值，更早启用优化
-        const drawRatio = shouldOptimize ? 0.65 : 1.0; // 优化时只绘制65%
-        
-        if (shouldOptimize) {
-            // 分帧绘制：每帧绘制不同的子集
-            const drawCount = Math.floor(plantCount * drawRatio);
-            const drawOffset = Math.floor((state.frameCount % 5) * (plantCount / 5)); // 5帧循环
-            
-            for (let i = 0; i < drawCount; i++) {
-                const idx = (drawOffset + i) % plantCount;
-                const p = plants[idx];
-                if (p && !p.isDead) {
-                    // 🟢 [性能优化] 视口剔除：只绘制屏幕内的植物
-                    if (p.x >= -50 && p.x <= screenWidth + 50 && p.y >= -50 && p.y <= screenHeight + 50) {
-                        if (!p.isLotus) p.draw(visualDensity);
-                    }
-                }
-            }
-            // 荷花始终绘制（数量少）
-            for (let i = 0; i < plants.length; i++) {
-                const p = plants[i];
-                if (p && p.isLotus && !p.isDead) {
-                    if (p.x >= -50 && p.x <= screenWidth + 50 && p.y >= -50 && p.y <= screenHeight + 50) {
-                        p.draw(visualDensity);
-                    }
-                }
-            }
-        } else {
-            // 正常绘制：使用for循环
-            for (let i = 0; i < plants.length; i++) {
-                const p = plants[i];
-                if (p && !p.isDead) {
-                    // 🟢 [性能优化] 视口剔除
-                    if (p.x >= -50 && p.x <= screenWidth + 50 && p.y >= -50 && p.y <= screenHeight + 50) {
-                        if (!p.isLotus) p.draw(visualDensity);
-                    }
-                }
-            }
-            for (let i = 0; i < plants.length; i++) {
-                const p = plants[i];
-                if (p && p.isLotus && !p.isDead) {
-                    if (p.x >= -50 && p.x <= screenWidth + 50 && p.y >= -50 && p.y <= screenHeight + 50) {
-                        p.draw(visualDensity);
-                    }
-                }
-            }
+    try {
+        // 🟢 [错误处理] 确保即使出错也能显示背景
+        let bgImg = null;
+        try {
+            bgImg = getPondBackgroundImage();
+        } catch (e) {
+            console.error('[drawGameScreen] 获取背景图片失败:', e);
+            bgImg = IMG.bg_lobby || IMG.bg;
         }
+        
+        // 更新动画
+        try {
+            updateAnimations();
+        } catch (e) {
+            console.error('[drawGameScreen] updateAnimations 失败:', e);
+        }
+        
+        // 特殊场景处理（这些场景应该在 game screen 中）
+        if (state.scene === 'shop') {
+            drawBackgroundCover(bgImg);
+            try {
+                if (state.plants && Array.isArray(state.plants)) {
+                    state.plants.forEach(p => { 
+                        try {
+                            if(p && p.isLotus) p.draw(true); 
+                        } catch (e) {
+                            console.error('[drawGameScreen] 绘制植物失败:', e);
+                        }
+                    });
+                }
+                if (state.ducks && Array.isArray(state.ducks)) {
+                    state.ducks.forEach(d => { 
+                        try {
+                            if (d && d.onField) d.draw(); 
+                        } catch (e) {
+                            console.error('[drawGameScreen] 绘制鸭子失败:', e);
+                        }
+                    });
+                }
+                drawShop();
+                drawWeatherOverlay();
+            } catch (e) {
+                console.error('[drawGameScreen] shop场景绘制失败:', e);
+            }
+            return;
+        }
+        
+        // 背景（start 场景不应该在 game screen，但保留作为兼容）
+        if (state.scene === 'start') {
+            // start 场景应该由 lobby screen 处理，这里不应该到达
+            drawBackgroundCover(IMG.bg_lobby || IMG.bg);
+            return;
+        }
+        
+        drawBackgroundCover(bgImg);
+        
+        // 🟢 [性能优化] 复用缓存的密度计算结果（避免重复计算）
+        const { visualDensity, penaltyDensity } = state._cachedDensity || { visualDensity: 0, penaltyDensity: 0 };
+        
+        // 绘制夜晚遮罩
+        try {
+            drawNightOverlay();
+        } catch (e) {
+            console.error('[drawGameScreen] drawNightOverlay 失败:', e);
+        }
+        
+        // 绘制游戏世界（仅在非 start 场景）
+        if (state.scene !== 'start') {
+            try {
+                // 🟢 [性能优化] 植物绘制优化：使用for循环 + 视口剔除
+                const plants = state.plants;
+                if (!plants || !Array.isArray(plants)) {
+                    console.warn('[drawGameScreen] state.plants 不是数组，跳过绘制');
+                } else {
+                    const plantCount = plants.length;
+                    const shouldOptimize = plantCount > 600; // 降低阈值，更早启用优化
+                    const drawRatio = shouldOptimize ? 0.65 : 1.0; // 优化时只绘制65%
+                    
+                    if (shouldOptimize) {
+                        // 分帧绘制：每帧绘制不同的子集
+                        const drawCount = Math.floor(plantCount * drawRatio);
+                        const drawOffset = Math.floor((state.frameCount || 0) % 5) * (plantCount / 5); // 5帧循环
+                        
+                        for (let i = 0; i < drawCount; i++) {
+                            try {
+                                const idx = (drawOffset + i) % plantCount;
+                                const p = plants[idx];
+                                if (p && !p.isDead) {
+                                    // 🟢 [性能优化] 视口剔除：只绘制屏幕内的植物
+                                    if (p.x >= -50 && p.x <= screenWidth + 50 && p.y >= -50 && p.y <= screenHeight + 50) {
+                                        if (!p.isLotus) p.draw(visualDensity);
+                                    }
+                                }
+                            } catch (e) {
+                                console.error(`[drawGameScreen] 绘制植物 ${i} 失败:`, e);
+                            }
+                        }
+                        // 荷花始终绘制（数量少）
+                        for (let i = 0; i < plants.length; i++) {
+                            try {
+                                const p = plants[i];
+                                if (p && p.isLotus && !p.isDead) {
+                                    if (p.x >= -50 && p.x <= screenWidth + 50 && p.y >= -50 && p.y <= screenHeight + 50) {
+                                        p.draw(visualDensity);
+                                    }
+                                }
+                            } catch (e) {
+                                console.error(`[drawGameScreen] 绘制荷花 ${i} 失败:`, e);
+                            }
+                        }
+                    } else {
+                        // 正常绘制：使用for循环
+                        for (let i = 0; i < plants.length; i++) {
+                            try {
+                                const p = plants[i];
+                                if (p && !p.isDead) {
+                                    // 🟢 [性能优化] 视口剔除
+                                    if (p.x >= -50 && p.x <= screenWidth + 50 && p.y >= -50 && p.y <= screenHeight + 50) {
+                                        if (!p.isLotus) p.draw(visualDensity);
+                                    }
+                                }
+                            } catch (e) {
+                                console.error(`[drawGameScreen] 绘制植物 ${i} 失败:`, e);
+                            }
+                        }
+                        for (let i = 0; i < plants.length; i++) {
+                            try {
+                                const p = plants[i];
+                                if (p && p.isLotus && !p.isDead) {
+                                    if (p.x >= -50 && p.x <= screenWidth + 50 && p.y >= -50 && p.y <= screenHeight + 50) {
+                                        p.draw(visualDensity);
+                                    }
+                                }
+                            } catch (e) {
+                                console.error(`[drawGameScreen] 绘制荷花 ${i} 失败:`, e);
+                            }
+                        }
+                    }
+                }
+                
+                // 🟢 主界面水面特效（底层：水波/航迹）
+                try {
+                    drawEffectsUnder();
+                } catch (e) {
+                    console.error('[drawGameScreen] drawEffectsUnder 失败:', e);
+                }
+                
+                // 🟢 [性能优化] 绘制实体：使用for循环
+                try {
+                    const ducks = state.ducks;
+                    if (ducks && Array.isArray(ducks)) {
+                        for (let i = 0; i < ducks.length; i++) {
+                            try {
+                                const d = ducks[i];
+                                if (d && d.onField) d.draw();
+                            } catch (e) {
+                                console.error(`[drawGameScreen] 绘制鸭子 ${i} 失败:`, e);
+                            }
+                        }
+                    }
+                    const drifters = state.drifters;
+                    if (drifters && Array.isArray(drifters)) {
+                        for (let i = 0; i < drifters.length; i++) {
+                            try {
+                                drifters[i].draw();
+                            } catch (e) {
+                                console.error(`[drawGameScreen] 绘制漂流物 ${i} 失败:`, e);
+                            }
+                        }
+                    }
+                    if (state.dog) {
+                        try {
+                            state.dog.draw();
+                        } catch (e) {
+                            console.error('[drawGameScreen] 绘制狗失败:', e);
+                        }
+                    }
+                    try {
+                        drawDogBowl();
+                    } catch (e) {
+                        console.error('[drawGameScreen] drawDogBowl 失败:', e);
+                    }
+                } catch (e) {
+                    console.error('[drawGameScreen] 绘制实体失败:', e);
+                }
 
-        // 🟢 主界面水面特效（底层：水波/航迹）
-        drawEffectsUnder();
-        
-        // 🟢 [性能优化] 绘制实体：使用for循环
-        const ducks = state.ducks;
-        for (let i = 0; i < ducks.length; i++) {
-            const d = ducks[i];
-            if (d && d.onField) d.draw();
-        }
-        const drifters = state.drifters;
-        for (let i = 0; i < drifters.length; i++) {
-            drifters[i].draw();
-        }
-        if (state.dog) state.dog.draw();
-        drawDogBowl();
-
-        // 🟢 主界面水面特效（上层：泡泡/溅水）
-        drawEffectsOver();
-        // 🟢 [性能优化] 绘制粒子：使用for循环
-        const particles = state.particles;
-        for (let i = 0; i < particles.length; i++) {
-            particles[i].draw();
-        }
-        updateParticles();
-        drawParticles();
-        // 🟢 [性能优化] 绘制浮字：使用for循环
-        const floatTexts = state.floatTexts;
-        for (let i = 0; i < floatTexts.length; i++) {
-            const t = floatTexts[i];
-            drawText(t.text, t.x, t.y, t.size, t.color, { stroke: true, strokeWidth: 3, strokeColor: '#000' });
-        }
-        
-        drawTrail();
-        drawWeatherOverlay();
-        
-        // 昼夜效果
-        let isPitchBlack = false;
-        if (state.scene === 'playing' && state.levelClimate && state.levelClimate.nightCycle) {
+                // 🟢 主界面水面特效（上层：泡泡/溅水）
+                try {
+                    drawEffectsOver();
+                } catch (e) {
+                    console.error('[drawGameScreen] drawEffectsOver 失败:', e);
+                }
+                
+                // 🟢 [性能优化] 绘制粒子：使用for循环
+                try {
+                    const particles = state.particles;
+                    if (particles && Array.isArray(particles)) {
+                        for (let i = 0; i < particles.length; i++) {
+                            try {
+                                particles[i].draw();
+                            } catch (e) {
+                                console.error(`[drawGameScreen] 绘制粒子 ${i} 失败:`, e);
+                            }
+                        }
+                    }
+                    try {
+                        updateParticles();
+                        drawParticles();
+                    } catch (e) {
+                        console.error('[drawGameScreen] 更新/绘制粒子失败:', e);
+                    }
+                    
+                    // 🟢 [性能优化] 绘制浮字：使用for循环
+                    const floatTexts = state.floatTexts;
+                    if (floatTexts && Array.isArray(floatTexts)) {
+                        for (let i = 0; i < floatTexts.length; i++) {
+                            try {
+                                const t = floatTexts[i];
+                                if (t) {
+                                    drawText(t.text, t.x, t.y, t.size, t.color, { stroke: true, strokeWidth: 3, strokeColor: '#000' });
+                                }
+                            } catch (e) {
+                                console.error(`[drawGameScreen] 绘制浮字 ${i} 失败:`, e);
+                            }
+                        }
+                    }
+                } catch (e) {
+                    console.error('[drawGameScreen] 绘制特效失败:', e);
+                }
+                
+                try {
+                    drawTrail();
+                    drawWeatherOverlay();
+                } catch (e) {
+                    console.error('[drawGameScreen] drawTrail/drawWeatherOverlay 失败:', e);
+                }
+                
+                // 昼夜效果
+                let isPitchBlack = false;
+                if (state.scene === 'playing' && state.levelClimate && state.levelClimate.nightCycle) {
             let cycle = state.nightCycleDuration || 3600;
             let ratio = state.levelClimate.nightRatio || 0.35;
             let pos = state.nightCycleTimer % cycle;
@@ -727,125 +940,226 @@ function drawGameScreen() {
                 ctx.fillRect(0, 0, screenWidth, screenHeight);
                 ctx.restore();
             }
-        } else {
-            state.wasNight = false;
-        }
-        
-        // 更新可点击候选
-        updateClickableCandidates();
-        
-        // 绘制 UI
-        drawUI(penaltyDensity);
-        drawWeatherUI();
-        
-        if (state.flyItems) {
-            state.flyItems.forEach(c => c.draw());
-            if (!state.isPausedForAd) {
-                state.flyItems.forEach(c => c.update());
-                state.flyItems = state.flyItems.filter(c => c.life > 0);
-            }
-        }
-        
-        drawNotifications();
-        
-        // 🟢 [需求6] 绘制弹窗（使用 ModalManager）
-        drawModals();
-        
-        // 🟢 [弹窗系统重构] 使用 ModalManager 统一处理弹窗
-        const modalManager = require('../ui/modal_manager.js');
-        const modal = modalManager.top();
-        
-        // 🛑 [修复] 检查鸭棚是否打开 - 如果打开，优先绘制鸭棚，不绘制其他弹窗
-        const isBarnActive = (modal && modal.type === 'barn') || 
-                             (state.modal && state.modal.type === 'barn') || 
-                             state.showBarn;
-        
-        if (modal) {
-            switch (modal.type) {
-                case 'levelWin':
+                } else {
+                    state.wasNight = false;
+                }
+                
+                // 更新可点击候选
+                try {
+                    updateClickableCandidates();
+                } catch (e) {
+                    console.error('[drawGameScreen] updateClickableCandidates 失败:', e);
+                }
+                
+                // 绘制 UI
+                try {
+                    drawUI(penaltyDensity);
+                    drawWeatherUI();
+                } catch (e) {
+                    console.error('[drawGameScreen] 绘制UI失败:', e);
+                }
+                
+                try {
+                    if (state.flyItems && Array.isArray(state.flyItems)) {
+                        state.flyItems.forEach(c => {
+                            try {
+                                if (c) c.draw();
+                            } catch (e) {
+                                console.error('[drawGameScreen] 绘制飞行物品失败:', e);
+                            }
+                        });
+                        if (!state.isPausedForAd) {
+                            state.flyItems.forEach(c => {
+                                try {
+                                    if (c) c.update();
+                                } catch (e) {
+                                    console.error('[drawGameScreen] 更新飞行物品失败:', e);
+                                }
+                            });
+                            state.flyItems = state.flyItems.filter(c => c && c.life > 0);
+                        }
+                    }
+                } catch (e) {
+                    console.error('[drawGameScreen] 处理飞行物品失败:', e);
+                }
+                
+                try {
+                    drawNotifications();
+                } catch (e) {
+                    console.error('[drawGameScreen] drawNotifications 失败:', e);
+                }
+                
+                // 🟢 [需求6] 绘制弹窗（使用 ModalManager）
+                try {
+                    drawModals();
+                    
+                    // 🟢 [弹窗系统重构] 使用 ModalManager 统一处理弹窗
+                    const modalManager = require('../ui/modal_manager.js');
+                    const modal = modalManager.top();
+                    
+                    // 🛑 [修复] 检查鸭棚是否打开 - 如果打开，优先绘制鸭棚，不绘制其他弹窗
+                    const isBarnActive = (modal && modal.type === 'barn') || 
+                                         (state.modal && state.modal.type === 'barn') || 
+                                         state.showBarn;
+                    
+                    if (modal) {
+                        switch (modal.type) {
+                            case 'levelWin':
+                                // 🛑 [修复] 如果鸭棚打开，不绘制 levelWin，防止重叠
+                                if (!isBarnActive) {
+                                    // 🟢 关键：levelWin 由 render.js 的 drawLevelUp 绘制（否则会出现"弹窗存在但不显示"，输入被吞导致卡死）
+                                    drawLevelUp();
+                                    return;
+                                }
+                                break;
+                            case 'barn':
+                                // ✅ [使用新版本] 使用重写后的 barn_modal.js 版本，避免点击穿透bug
+                                const { drawBarnModal } = require('../ui/barn_modal.js');
+                                drawBarnModal();
+                                return; // 🛑 [修复] 鸭棚绘制后立即返回，防止继续绘制其他弹窗
+                            case 'warehouse':
+                                drawWarehousePopup();
+                                break;
+                            case 'quests':
+                                drawQuestsPopup();
+                                break;
+                            case 'pause':
+                                drawPause();
+                                break;
+                            case 'settings':
+                                drawPause(); // 设置弹窗暂时使用暂停弹窗
+                                break;
+                        }
+                    }
+                    
+                    // 🛑 [修复] 如果鸭棚打开，不绘制其他弹窗，防止重叠
+                    if (isBarnActive) {
+                        return;
+                    }
+                    
+                    // ✅ [战术卡牌买鸭系统] 优先绘制战术卡面板
+                    if (state.shopUI && state.shopUI.open) {
+                        if (state.shopUI.step === 'tactics') {
+                            const { drawShopTacticsPanel } = require('../render.js');
+                            if (drawShopTacticsPanel()) return; // UI覆盖在最上层
+                        } else if (state.shopUI.step === 'ducks') {
+                            const { drawShopDucksPanel } = require('../render.js');
+                            if (drawShopDucksPanel()) return; // UI覆盖在最上层
+                        }
+                    }
+                    // 游戏内弹窗（兼容旧系统）
+                    if (state.tutorialStep > 0) drawTutorial();
+                    if (state.showLivestock) drawLivestockPopup();
+                    if (state.showBag) drawBagPopup();
+                    if (state.showDogMenu) drawDogPopupEnhanced();
+                    if (state.showDuckTypeSelect) drawDuckTypeSelectPopup();
+                    if (state.showDex) drawDexPopup();
+                    if (state.showLeaderboard) drawLeaderboardPopup();
+                    
+                    // 特殊状态弹窗
                     // 🛑 [修复] 如果鸭棚打开，不绘制 levelWin，防止重叠
-                    if (!isBarnActive) {
-                        // 🟢 关键：levelWin 由 render.js 的 drawLevelUp 绘制（否则会出现"弹窗存在但不显示"，输入被吞导致卡死）
+                    if (state.showLevelUp && !isBarnActive) {
                         drawLevelUp();
                         return;
                     }
-                    break;
-                case 'barn':
-                    // ✅ [使用新版本] 使用重写后的 barn_modal.js 版本，避免点击穿透bug
-                    const { drawBarnModal } = require('../ui/barn_modal.js');
-                    drawBarnModal();
-                    return; // 🛑 [修复] 鸭棚绘制后立即返回，防止继续绘制其他弹窗
-                case 'warehouse':
-                    drawWarehousePopup();
-                    break;
-                case 'quests':
-                    drawQuestsPopup();
-                    break;
-                case 'pause':
-                    drawPause();
-                    break;
-                case 'settings':
-                    drawPause(); // 设置弹窗暂时使用暂停弹窗
-                    break;
+                    if (state.showStory) {
+                        drawUI(0);
+                        drawStoryPopup(state.levelInfo.storyTitle || "提示", state.levelInfo.story);
+                        return;
+                    }
+                    if (state.showDebug && CONF.DEBUG) {
+                        drawUI(0);
+                        drawDebugPanel();
+                        return;
+                    }
+                } catch (e) {
+                    // 🟢 [错误处理] 使用统一的错误处理函数
+                    try {
+                        // 尝试从 game.js 获取 handleViewError
+                        const gameModule = require('../../game.js');
+                        if (gameModule && typeof gameModule.handleViewError === 'function') {
+                            gameModule.handleViewError(e, 'drawGameScreen弹窗');
+                        } else {
+                            // 如果无法获取，使用本地处理
+                            const errorMsg = e?.errMsg || e?.message || String(e) || '';
+                            if (errorMsg.toLowerCase().includes('systemerror') || 
+                                errorMsg.toLowerCase().includes('not found')) {
+                                // 静默忽略视图节点错误
+                            } else {
+                                console.error('[drawGameScreen] 绘制弹窗失败:', e);
+                            }
+                        }
+                    } catch (requireError) {
+                        // require 失败时的降级处理
+                        const errorMsg = e?.errMsg || e?.message || String(e) || '';
+                        if (!errorMsg.toLowerCase().includes('systemerror') && 
+                            !errorMsg.toLowerCase().includes('not found')) {
+                            console.error('[drawGameScreen] 绘制弹窗失败:', e);
+                        }
+                    }
+                }
+            } catch (e) {
+                // 🟢 [错误处理] 静默处理视图节点错误
+                const errorMsg = e?.errMsg || e?.message || String(e) || '';
+                const errorStr = errorMsg.toLowerCase();
+                if (errorStr.includes('systemerror') || errorStr.includes('not found') || 
+                    errorStr.includes('parent') || errorStr.includes('textview') || 
+                    errorStr.includes('imageview')) {
+                    // 静默忽略视图节点错误
+                } else {
+                    console.error('[drawGameScreen] 绘制游戏世界失败:', e);
+                }
             }
         }
         
-        // 🛑 [修复] 如果鸭棚打开，不绘制其他弹窗，防止重叠
-        if (isBarnActive) {
-            return;
-        }
-        
-        // ✅ [战术卡牌买鸭系统] 优先绘制战术卡面板
-        if (state.shopUI && state.shopUI.open) {
-            if (state.shopUI.step === 'tactics') {
-                const { drawShopTacticsPanel } = require('../render.js');
-                if (drawShopTacticsPanel()) return; // UI覆盖在最上层
-            } else if (state.shopUI.step === 'ducks') {
-                const { drawShopDucksPanel } = require('../render.js');
-                if (drawShopDucksPanel()) return; // UI覆盖在最上层
+        // 其他场景（这些场景在 game screen 中处理）
+        try {
+            if (state.scene === 'gameover') {
+                drawGameOver();
+                return;
+            }
+            if (state.scene === 'cutscene') {
+                updateCutscene();
+                drawCutscene();
+                return;
+            }
+            if (state.scene === 'paused') {
+                drawPause();
+                if (state.showResearch) drawResearchPopup();
+                return;
+            }
+        } catch (e) {
+            // 🟢 [错误处理] 静默处理视图节点错误
+            const errorMsg = e?.errMsg || e?.message || String(e) || '';
+            const errorStr = errorMsg.toLowerCase();
+            if (errorStr.includes('systemerror') || errorStr.includes('not found') || 
+                errorStr.includes('parent') || errorStr.includes('textview') || 
+                errorStr.includes('imageview')) {
+                // 静默忽略视图节点错误
+            } else {
+                console.error('[drawGameScreen] 绘制其他场景失败:', e);
             }
         }
-        // 游戏内弹窗（兼容旧系统）
-        if (state.tutorialStep > 0) drawTutorial();
-        if (state.showLivestock) drawLivestockPopup();
-        if (state.showBag) drawBagPopup();
-        if (state.showDogMenu) drawDogPopupEnhanced();
-        if (state.showDuckTypeSelect) drawDuckTypeSelectPopup();
-        if (state.showDex) drawDexPopup();
-        if (state.showLeaderboard) drawLeaderboardPopup();
-        
-        // 特殊状态弹窗
-        // 🛑 [修复] 如果鸭棚打开，不绘制 levelWin，防止重叠
-        if (state.showLevelUp && !isBarnActive) {
-            drawLevelUp();
-            return;
+    } catch (e) {
+        // 🟢 [错误处理] 最外层错误捕获，确保即使出错也能显示背景
+        const errorMsg = e?.errMsg || e?.message || String(e) || '';
+        const errorStr = errorMsg.toLowerCase();
+        if (!errorStr.includes('systemerror') && !errorStr.includes('not found') && 
+            !errorStr.includes('parent') && !errorStr.includes('textview') && 
+            !errorStr.includes('imageview')) {
+            console.error('[drawGameScreen] 严重错误:', e);
         }
-        if (state.showStory) {
-            drawUI(0);
-            drawStoryPopup(state.levelInfo.storyTitle || "提示", state.levelInfo.story);
-            return;
+        // 至少显示背景
+        try {
+            drawBackgroundCover(IMG.bg_lobby || IMG.bg);
+        } catch (bgError) {
+            // 背景绘制失败也静默处理视图节点错误
+            const bgErrorMsg = bgError?.errMsg || bgError?.message || String(bgError) || '';
+            const bgErrorStr = bgErrorMsg.toLowerCase();
+            if (!bgErrorStr.includes('systemerror') && !bgErrorStr.includes('not found')) {
+                console.error('[drawGameScreen] 连背景都无法绘制:', bgError);
+            }
         }
-        if (state.showDebug && CONF.DEBUG) {
-            drawUI(0);
-            drawDebugPanel();
-            return;
-        }
-    }
-    
-    // 其他场景（这些场景在 game screen 中处理）
-    if (state.scene === 'gameover') {
-        drawGameOver();
-        return;
-    }
-    if (state.scene === 'cutscene') {
-        updateCutscene();
-        drawCutscene();
-        return;
-    }
-    if (state.scene === 'paused') {
-        drawPause();
-        if (state.showResearch) drawResearchPopup();
-        return;
     }
 }
 

@@ -19,6 +19,14 @@ let isNavigating = false;
 function cleanupUIState() {
     // 关闭所有弹窗
     modalManager.clear();
+
+    // 🟢 [稳定性] 切屏时销毁登录按钮，避免微信底层 view parent not found 引发崩溃
+    try {
+        const { destroyLoginButton } = require('./logic.js');
+        destroyLoginButton();
+    } catch (e) {
+        // ignore
+    }
     
     // 清理所有 show* 标志
     state.showPause = false;
@@ -69,10 +77,26 @@ function cleanupUIState() {
  * @returns {boolean} 是否成功跳转
  */
 function gotoScreen(name, payload = {}) {
+    // 🧪 [自动化测试] 记录屏幕切换
+    try {
+        const { createCheckpoint, logError } = require('./test_automation.js');
+        createCheckpoint(`gotoScreen_${name}`);
+    } catch (e) {
+        // 忽略测试系统错误
+    }
+    
     // 🧭 调试：任何跳回大厅都打印堆栈（用于定位"玩着玩着回大厅"）
     if (name === 'lobby') {
         console.warn('[gotoScreen] -> lobby payload=', payload, 'scene=', state.scene, 'screen=', state.screen);
-        console.trace('[gotoScreen] STACK TRACE');
+        // 🟢 [修复] 微信小程序不支持 console.trace，使用 Error().stack 替代
+        try {
+            const stack = new Error().stack;
+            if (stack) {
+                console.warn('[gotoScreen] STACK TRACE:', stack);
+            }
+        } catch (e) {
+            // 如果获取堆栈失败，忽略
+        }
     }
 
     // ✅ 防误触：正在游玩时，除非明确 force，否则禁止直接回大厅

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>游戏配置管理后台</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🦆 游戏配置管理后台</h1>
+      <p class="subtitle">管理鸭子配置和关卡配置</p>
+    </header>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="ducks">鸭子配置</button>
+      <button class="tab-btn" data-tab="levels">关卡配置</button>
+    </div>
+
+    <!-- 鸭子配置标签页 -->
+    <div id="ducks-tab" class="tab-content active">
+      <div class="toolbar">
+        <h2>鸭子类型列表</h2>
+        <button id="save-ducks-btn" class="btn btn-primary">保存配置</button>
+      </div>
+      <div id="ducks-list" class="ducks-list"></div>
+    </div>
+
+    <!-- 关卡配置标签页 -->
+    <div id="levels-tab" class="tab-content">
+      <div class="toolbar">
+        <h2>关卡配置</h2>
+        <div class="pagination-controls">
+          <button id="prev-page-btn" class="btn btn-secondary">上一页</button>
+          <span id="page-info">第 1 页，共 1 页</span>
+          <button id="next-page-btn" class="btn btn-secondary">下一页</button>
+        </div>
+        <button id="save-levels-btn" class="btn btn-primary">保存配置</button>
+      </div>
+      <div id="levels-list" class="levels-list"></div>
+    </div>
+
+    <!-- 消息提示 -->
+    <div id="toast" class="toast"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
+

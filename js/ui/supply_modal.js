@@ -52,6 +52,7 @@ function drawSupplyModal() {
         { id: 'bag', title: '背包' },
         { id: 'gear', title: '装备' }
     ];
+    const tabRects = [];
     
     tabs.forEach((tab, idx) => {
         const tabX = tabX0 + idx * (tabW + 10);
@@ -67,9 +68,11 @@ function drawSupplyModal() {
             r: 18,
             scale: (state.btnScales && state.btnScales[`tab_${tab.id}`]) || 1
         });
+        tabRects.push({ id: tab.id, x: tabX, y: tabY, w: tabW, h: tabH });
     });
     
     // 内容区域（Tab 下方）
+    state._supplyTabRects = tabRects;
     const listY = tabY + tabH + 16;
     const listW = content.w;
     const rowH = 56;
@@ -87,36 +90,48 @@ function drawSupplyModal() {
     }
 }
 
+const SHOP_PAGE_SIZE = 5;
+const NOTICE_DURATION = 180;
+
+function setSupplyNotice(text, type = 'info') {
+    state.supplyNotice = {
+        text: text || '',
+        type,
+        expires: (state.frameCount || 0) + NOTICE_DURATION
+    };
+}
+
 /**
  * 绘制商店Tab
  */
 function drawShopTab(content, listY, listW, rowH) {
-    const items = getAllItems().filter(item => {
-        // 检查关卡解锁
-        if (item.level && (state.levelIndex + 1) < item.level) {
-            return false;
-        }
-        return true;
-    });
-    
+    const allItems = getAllItems().filter(item => item.showInShop !== false);
+    const currentLevel = (state.levelIndex ?? 0) + 1;
+    const pageCount = Math.max(1, Math.ceil(allItems.length / SHOP_PAGE_SIZE));
+    let currentPage = state.supplyShopPage || 0;
+    if (currentPage >= pageCount) currentPage = pageCount - 1;
+    if (currentPage < 0) currentPage = 0;
+    state.supplyShopPage = currentPage;
+
+    const startIdx = currentPage * SHOP_PAGE_SIZE;
+    const visibleItems = allItems.slice(startIdx, startIdx + SHOP_PAGE_SIZE);
+    const shopRowH = 70;
     let y = listY;
-    const visibleItems = items.slice(0, 8); // 最多显示8个
-    
     visibleItems.forEach(item => {
-        // 行背景
+        const locked = currentLevel < (item.level || 1);
+        item._locked = locked;
+
         ctx.save();
         ctx.fillStyle = 'rgba(0,0,0,0.18)';
         ctx.beginPath();
-        ctx.roundRect(content.x, y, listW, rowH, 14);
+        ctx.roundRect(content.x, y, listW, shopRowH, 14);
         ctx.fill();
-        
-        // 图标
+
         if (item.icon && item.icon.complete) {
             drawSafe(item.icon, content.x + 10, y + 10, 36, 36);
         }
-        
-        // 名称和类型标签
-        const typeTag = item.type === 'durable' ? '耐久' : 
+
+        const typeTag = item.type === 'durable' ? '耐久' :
                        (item.type === 'permanent' ? '永久' : '消耗');
         drawText(item.name + ' · ' + typeTag, content.x + 56, y + 22, 16, '#FFF', {
             align: 'left',
@@ -124,35 +139,94 @@ function drawShopTab(content, listY, listW, rowH) {
             strokeColor: 'rgba(0,0,0,0.25)',
             strokeWidth: 2
         });
-        
-        // 价格
+
+        // 🟢 显示解锁等级和价格（即使已解锁也显示等级）
+        const unlockLevel = item.level || 1;
         const itemPrice = Number(item.priceBuy || 0).toFixed(0);
-        const priceText = "¥" + itemPrice;
-        drawText(priceText, content.x + 56, y + 44, 13, 'rgba(255,255,255,0.78)', {
+        drawText(`Lv.${unlockLevel}解锁  ¥${itemPrice}`, content.x + 56, y + 44, 13, locked ? 'rgba(255,255,255,0.50)' : 'rgba(255,255,255,0.78)', {
             align: 'left'
         });
-        
-        // 购买按钮
+
         const btn = { x: content.x + listW - 92, y: y + 10, w: 82, h: 36 };
         drawPrettyButton({
             x: btn.x,
             y: btn.y,
             w: btn.w,
             h: btn.h,
-            text: '购买',
-            colorType: 'blue',
+            text: locked ? '解锁中' : '购买',
+            colorType: locked ? 'gray' : 'blue',
             r: 18
         });
-        
-        // 存储按钮区域供点击检测
+
         item._buyRect = btn;
-        
         ctx.restore();
-        y += rowH + 10;
+        y += shopRowH + 10;
     });
-    
+
+    const noticeHeight = 36;
+    const noticeMargin = 10;
+    const noticeY = content.y + content.h - noticeHeight - noticeMargin;
+    const controlY = noticeY - 30;
+    const arrowSize = 26;
+    const arrowGap = 12;
+    const controlX = content.x + content.w / 2;
+    const upRect = {
+        x: controlX - arrowGap - arrowSize,
+        y: controlY - arrowSize / 2,
+        w: arrowSize,
+        h: arrowSize
+    };
+    const downRect = {
+        x: controlX + arrowGap,
+        y: controlY - arrowSize / 2,
+        w: arrowSize,
+        h: arrowSize
+    };
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.fillRect(upRect.x, upRect.y, upRect.w, upRect.h);
+    ctx.fillRect(downRect.x, downRect.y, downRect.w, downRect.h);
+    ctx.fillStyle = '#1E88E5';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 18px Arial';
+    ctx.fillText('↑', upRect.x + upRect.w / 2, upRect.y + upRect.h / 2);
+    ctx.fillText('↓', downRect.x + downRect.w / 2, downRect.y + downRect.h / 2);
+    ctx.font = '12px Arial';
+    ctx.fillText(`${currentPage + 1}/${pageCount}`, controlX, controlY - 12);
+    ctx.restore();
+
+    state._supplyShopControls = { upRect, downRect, pageCount };
+
     // 存储可见物品供点击处理
     state._supplyShopVisible = visibleItems;
+    drawSupplyNoticeArea(content, noticeY, noticeHeight);
+}
+
+function drawSupplyNoticeArea(content, noticeY, height = 36) {
+    const notice = state.supplyNotice || { text: '', type: 'info', expires: 0 };
+    const now = state.frameCount || 0;
+    if (!notice.text || notice.expires <= now) {
+        if (notice.expires <= now) {
+            state.supplyNotice = { text: '', type: 'info', expires: 0 };
+        }
+        return;
+    }
+    const width = content.w - 40;
+    const x = content.x + 20;
+
+    ctx.save();
+    ctx.fillStyle = notice.type === 'error' ? 'rgba(244,67,54,0.32)' : 'rgba(0,0,0,0.32)';
+    ctx.beginPath();
+    ctx.roundRect(x, noticeY, width, height, 18);
+    ctx.fill();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '14px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(notice.text, x + width / 2, noticeY + height / 2);
+    ctx.restore();
 }
 
 /**
@@ -183,12 +257,14 @@ function drawBagTab(content, listY, listW, rowH) {
         }
         
         const priceValue = Number(item.priceBuy || 0).toFixed(0);
-        const priceText = "¥" + priceValue;
-        drawText(priceText`${item.name} ×${qty}`, content.x + 56, y + 32, 16, '#FFF', {
+        drawText(`${item.name} ×${qty}`, content.x + 56, y + 24, 16, '#FFF', {
             align: 'left',
             stroke: true,
             strokeColor: 'rgba(0,0,0,0.25)',
             strokeWidth: 2
+        });
+        drawText(`¥${priceValue}`, content.x + 56, y + 44, 13, 'rgba(255,255,255,0.78)', {
+            align: 'left'
         });
         
         // 使用按钮
@@ -237,11 +313,14 @@ function drawGearTab(content, listY, listW, rowH) {
         
         const priceValue = Number(item.priceBuy || 0).toFixed(0);
         const priceText = "¥" + priceValue;
-        drawText(priceTextitem.name, content.x + 56, y + 22, 16, '#FFF', {
+        drawText(item.name, content.x + 56, y + 22, 16, '#FFF', {
             align: 'left',
             stroke: true,
             strokeColor: 'rgba(0,0,0,0.25)',
             strokeWidth: 2
+        });
+        drawText(priceText, content.x + 56, y + 44, 14, 'rgba(255,255,255,0.80)', {
+            align: 'left'
         });
         
         if (mode === 'durable') {
@@ -322,20 +401,33 @@ function handleSupplyClick(x, y) {
     
     // Tab 切换
     const currentTab = modal.payload?.tab || state.supplyTab || 'shop';
-    const tabY = modalY + 60;
-    const tabH = 36;
-    const tabW = ((modalW - 40) - 20) / 3;
-    const tabX0 = modalX + 20;
-    
-    const tabs = ['shop', 'bag', 'gear'];
-    for (let idx = 0; idx < tabs.length; idx++) {
-        const tabX = tabX0 + idx * (tabW + 10);
-        if (x >= tabX && x <= tabX + tabW && y >= tabY && y <= tabY + tabH) {
-            AUDIO.play('btn');
-            modal.payload = modal.payload || {};
-            modal.payload.tab = tabs[idx];
-            state.supplyTab = tabs[idx];
-            return true;
+    const tabRects = state._supplyTabRects || [];
+    if (tabRects.length > 0) {
+        for (const tabRect of tabRects) {
+            if (x >= tabRect.x && x <= tabRect.x + tabRect.w &&
+                y >= tabRect.y && y <= tabRect.y + tabRect.h) {
+                AUDIO.play('btn');
+                modal.payload = modal.payload || {};
+                modal.payload.tab = tabRect.id;
+                state.supplyTab = tabRect.id;
+                return true;
+            }
+        }
+    } else {
+        const tabY = modalY + 50;
+        const tabH = 36;
+        const tabW = (modalW - 80) / 3;
+        const tabX0 = modalX + 20;
+        const tabs = ['shop', 'bag', 'gear'];
+        for (let idx = 0; idx < tabs.length; idx++) {
+            const tabX = tabX0 + idx * (tabW + 10);
+            if (x >= tabX && x <= tabX + tabW && y >= tabY && y <= tabY + tabH) {
+                AUDIO.play('btn');
+                modal.payload = modal.payload || {};
+                modal.payload.tab = tabs[idx];
+                state.supplyTab = tabs[idx];
+                return true;
+            }
         }
     }
     
@@ -354,9 +446,30 @@ function handleSupplyClick(x, y) {
                 x >= item._buyRect.x && x <= item._buyRect.x + item._buyRect.w &&
                 y >= item._buyRect.y && y <= item._buyRect.y + item._buyRect.h) {
                 AUDIO.play('btn');
+            if (item._locked) {
+                setSupplyNotice(`⚠️ Lv.${item.level || 1} 解锁后可购买`, 'error');
+                return true;
+            }
                 handleBuyItem(item.id);
                 return true;
             }
+        }
+    }
+    if (state._supplyShopControls && currentTab === 'shop') {
+        const { upRect, downRect, pageCount } = state._supplyShopControls;
+        if (upRect && x >= upRect.x && x <= upRect.x + upRect.w && y >= upRect.y && y <= upRect.y + upRect.h) {
+            if (state.supplyShopPage > 0) {
+                state.supplyShopPage--;
+            } else {
+                state.supplyShopPage = 0;
+            }
+            return true;
+        }
+        if (downRect && x >= downRect.x && x <= downRect.x + downRect.w && y >= downRect.y && y <= downRect.y + downRect.h) {
+            if (state._supplyShopControls && state.supplyShopPage < pageCount - 1) {
+                state.supplyShopPage++;
+            }
+            return true;
         }
     }
     
@@ -413,17 +526,22 @@ function handleBuyItem(itemId) {
         showMsg('💰 金币不足');
         return;
     }
+    const currentLevel = (state.levelIndex ?? 0) + 1;
+    const requiredLevel = item.level || 1;
+    if (currentLevel < requiredLevel) {
+        showMsg(`⚠️ Lv.${requiredLevel} 解锁后可购买`);
+        return;
+    }
     
     // 🟢 [需求6] 根据类型处理购买逻辑
     if (item.type === 'consumable') {
-        // consumable → state.inventory[itemId] += 1
         if (!state.inventory) state.inventory = {};
-        const { spend } = require('../js/economy.js');
+        const { spend } = require('../economy.js');
         if (!spend(item.priceBuy, `buy_item_${itemId}`)) {
             return;
         }
         state.inventory[itemId] = (state.inventory[itemId] || 0) + 1;
-        showMsg(`✅ 购买 ${item.name} x1`);
+        setSupplyNotice(`✅ 购买 ${item.name} 成功，可在背包使用`, 'info');
     } else if (item.type === 'durable') {
         // durable → state.equipment[itemId] = {durability, equipped:true/false}
         if (!state.equipment) state.equipment = {};
@@ -441,17 +559,17 @@ function handleBuyItem(itemId) {
             state.equipment[itemId] = {
                 durability: durabilityMax,
                 durabilityMax: durabilityMax,
-                equipped: false
+                equipped: ['harvest_bot', 'scarecrow'].includes(itemId)
             };
         } else {
             // 如果已存在，增加数量或恢复耐久
             state.equipment[itemId].durability = durabilityMax;
         }
-        const { spend } = require('../js/economy.js');
+        const { spend } = require('../economy.js');
         if (!spend(item.priceBuy, `buy_item_${itemId}`)) {
             return;
         }
-        showMsg(`✅ 购买 ${item.name}`);
+        setSupplyNotice(`✅ 购买 ${item.name} 成功，请前往装备页激活`, 'info');
     } else if (item.type === 'permanent') {
         // permanent → state.permanent[itemId]=true
         if (!state.permanent) state.permanent = {};
@@ -459,12 +577,12 @@ function handleBuyItem(itemId) {
             showMsg('⚠️ 已拥有该永久道具');
             return;
         }
-        const { spend } = require('../js/economy.js');
+        const { spend } = require('../economy.js');
         if (!spend(item.priceBuy, `buy_item_${itemId}`)) {
             return;
         }
         state.permanent[itemId] = true;
-        showMsg(`✅ 激活 ${item.name}`);
+        setSupplyNotice(`✅ 激活 ${item.name}`, 'info');
     }
     
     // 保存游戏
@@ -518,4 +636,3 @@ module.exports = {
     drawSupplyModal,
     handleSupplyClick
 };
-

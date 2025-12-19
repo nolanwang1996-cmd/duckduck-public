@@ -125,7 +125,11 @@ function earn(amount, reason = 'unknown', sourcePos = null, isLevelIncome = fals
     });
     if (moneyLog.length > 5) moneyLog.shift();
     
-    console.log(`[Economy] earn: +${amount.toFixed(2)} (${reason}), 余额: ${state.money.toFixed(2)}`);
+    // 🟢 禁用打捞相关的日志输出（避免刷屏）
+    const silentReasons = ['harvest_duckweed', 'harvest_overflow', 'harvest_bot'];
+    if (!silentReasons.includes(reason)) {
+        console.log(`[Economy] earn: +${amount.toFixed(2)} (${reason}), 余额: ${state.money.toFixed(2)}`);
+    }
 }
 
 /**

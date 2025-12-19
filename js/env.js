@@ -49,17 +49,25 @@ const mockDB = {
     }
 };
 
+// 🟢 [修复] 云开发初始化增加更完善的错误处理
 try {
-    wx.cloud.init({ env: 'cloud1-9gwwux576acc9ba0', traceUser: true });
-    db = wx.cloud.database();
-    console.log("✅ 云开发初始化成功");
+    if (typeof wx !== 'undefined' && wx.cloud) {
+        wx.cloud.init({ env: 'cloud1-9gwwux576acc9ba0', traceUser: true });
+        db = wx.cloud.database();
+        console.log("✅ 云开发初始化成功");
+    } else {
+        console.warn("⚠️ wx.cloud 不可用，使用离线模式");
+        db = mockDB;
+    }
 } catch (e) {
     console.error("⚠️ 云开发初始化失败 (可能是 AccessToken 过期)，已切换为离线模式，不影响游戏运行。", e);
     db = mockDB; // 切换到伪造数据库，保证游戏逻辑不崩溃
 }
 
 // 二次检查，防止 init 没报错但 db 依然不可用的情况
-if (!db) db = mockDB;
+if (!db) {
+    db = mockDB;
+}
 
 module.exports = {
     sysInfo, canvas, ctx, screenWidth, screenHeight, topOffset, db
