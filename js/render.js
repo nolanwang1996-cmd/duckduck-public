@@ -507,7 +507,14 @@ function drawUI_v3(density = 0) {
 
     const ratio = Math.max(0, Math.min(1, density));
     const fillW = Math.max(barH, Math.floor(barW * ratio));
-    // 贴一层“浮萍纹理”（有就用，没有就退回纯色）
+    
+    // 🌸 [生态共鸣] 检测密度是否在完美区间（40%-60%）
+    const isPerfectDensity = density >= 0.4 && density <= 0.6;
+    const harmonyTimer = state.harmonyTimer || 0;
+    const threshold = CONF.HARMONY_DURATION || 900;
+    const progressRatio = Math.min(1, harmonyTimer / threshold);
+    
+    // 贴一层"浮萍纹理"（有就用，没有就退回纯色）
     const tex = (density > 1.0) ? IMG.duckweed_overflow : (density > 0.72 ? IMG.duckweed_dense : IMG.duckweed_normal);
     if (tex && tex.complete) {
         ctx.save();
@@ -518,20 +525,53 @@ function drawUI_v3(density = 0) {
         ctx.drawImage(tex, barX, barY - Math.floor(barH * 0.9), Math.max(fillW, barH * 2.2), barH * 2.8);
         ctx.globalAlpha = 1;
         ctx.restore();
-        // 再叠一层柔和渐变，保证读数清晰
-        const fg = ctx.createLinearGradient(barX, barY, barX + fillW, barY);
-        fg.addColorStop(0, 'rgba(129,199,132,0.50)');
-        fg.addColorStop(1, 'rgba(56,142,60,0.35)');
-        ctx.fillStyle = fg;
+        // 🌸 [生态共鸣] 完美密度时使用金色渐变
+        if (isPerfectDensity) {
+            const t = (state.frameCount || 0) * 0.1;
+            const glowIntensity = 0.6 + 0.4 * Math.sin(t); // 闪烁效果
+            const fg = ctx.createLinearGradient(barX, barY, barX + fillW, barY);
+            fg.addColorStop(0, `rgba(255, 215, 0, ${0.7 * glowIntensity})`);
+            fg.addColorStop(1, `rgba(255, 193, 7, ${0.5 * glowIntensity})`);
+            ctx.fillStyle = fg;
+        } else {
+            // 再叠一层柔和渐变，保证读数清晰
+            const fg = ctx.createLinearGradient(barX, barY, barX + fillW, barY);
+            fg.addColorStop(0, 'rgba(129,199,132,0.50)');
+            fg.addColorStop(1, 'rgba(56,142,60,0.35)');
+            ctx.fillStyle = fg;
+        }
         ctx.beginPath();
         ctx.roundRect(barX, barY, fillW, barH, Math.floor(barH / 2));
         ctx.fill();
     } else {
-        const fillColor = density > 0.9 ? '#FF7043' : (density > 0.7 ? '#FFD54F' : '#66BB6A');
+        // 🌸 [生态共鸣] 完美密度时使用金色
+        let fillColor;
+        if (isPerfectDensity) {
+            const t = (state.frameCount || 0) * 0.1;
+            const glowIntensity = 0.7 + 0.3 * Math.sin(t); // 闪烁效果
+            const r = Math.floor(255 * glowIntensity);
+            const g = Math.floor(193 * glowIntensity);
+            fillColor = `rgb(${r}, ${g}, 0)`;
+        } else {
+            fillColor = density > 0.9 ? '#FF7043' : (density > 0.7 ? '#FFD54F' : '#66BB6A');
+        }
         ctx.fillStyle = fillColor;
         ctx.beginPath();
         ctx.roundRect(barX, barY, fillW, barH, Math.floor(barH / 2));
         ctx.fill();
+    }
+    
+    // 🌸 [生态共鸣] 在密度条上方显示连击提示（当密度在完美区间时）
+    if (isPerfectDensity && harmonyTimer > 0) {
+        const seconds = Math.floor(harmonyTimer / 60);
+        const textY = barY - 18;
+        ctx.font = '11px Arial';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#FFD700';
+        ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+        ctx.lineWidth = 2;
+        ctx.strokeText(`完美生态 ${seconds}s...`, barX, textY);
+        ctx.fillText(`完美生态 ${seconds}s...`, barX, textY);
     }
 
     // 右侧告警图标（放在条内，不溢出屏幕）
@@ -976,6 +1016,50 @@ function drawUI_cursor_v4(density = 0) {
     drawCircleBtn({ ...right.barn, y: right.barn.y + jitterY('barn') }, IMG.icon_barn || null);
     drawCircleBtn({ ...right.supply, y: right.supply.y + jitterY('supply') }, iconForSupply);
     drawCircleBtn({ ...right.warehouse, y: right.warehouse.y + jitterY('warehouse') }, IMG.icon_warehouse || null);
+    
+    // 📱 [智能急单系统] 在仓库按钮旁边绘制急单提示图标
+    const orders = state.orders || [];
+    const hasActiveFlashOrder = orders.some(order => {
+        if (!order.isFlash) return false;
+        const expiresAt = order.expiresAt || 0;
+        return state.frameCount < expiresAt; // 未过期
+    });
+    if (hasActiveFlashOrder) {
+        const warehouseRect = right.warehouse;
+        const flashIconSize = 24;
+        const flashIconX = warehouseRect.x - flashIconSize - 8; // 在仓库按钮左侧
+        const flashIconY = warehouseRect.y + warehouseRect.h / 2 - flashIconSize / 2;
+        
+        // 缩放动画（使用Math.sin模拟震动）
+        const t = state.frameCount || 0;
+        const scale = 1.0 + 0.15 * Math.sin(t * 0.2); // 跳动效果
+        
+        ctx.save();
+        ctx.translate(flashIconX + flashIconSize / 2, flashIconY + flashIconSize / 2);
+        ctx.scale(scale, scale);
+        ctx.translate(-flashIconSize / 2, -flashIconSize / 2);
+        
+        // 绘制橙红色背景（圆形）
+        ctx.fillStyle = '#FF6B35'; // 醒目的橙红色
+        ctx.beginPath();
+        ctx.arc(flashIconSize / 2, flashIconSize / 2, flashIconSize / 2, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // 绘制白色边框
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        
+        // 绘制叹号图标
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `bold ${flashIconSize * 0.7}px Arial`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('!', flashIconSize / 2, flashIconSize / 2);
+        
+        ctx.restore();
+    }
+    
     drawCircleBtn({ ...right.quest, y: right.quest.y + jitterY('quest') }, IMG.icon_quest || null);
     drawCircleBtn({ ...right.settings, y: right.settings.y + jitterY('settings') }, IMG.icon_settings || null);
 

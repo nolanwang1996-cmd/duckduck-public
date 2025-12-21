@@ -354,9 +354,36 @@ function drawWarehouseCard(x, y, w, h, item) {
  * 绘制订单Tab
  */
 function drawWarehouseOrdersTab(x, y, w, h) {
-    const orders = state.orders || [];
+    let orders = state.orders || [];
     const wh = state.warehouse || {};
     const { canDeliverOrder } = require('../orders.js');
+    
+    // 📱 [智能急单系统] 过滤过期订单并排序（急单置顶）
+    // 注意：只有在游戏未暂停时才检查过期（避免暂停时误移除）
+    const isPaused = state.isPausedForAd || state.isPausedByUI || state.scene !== 'playing';
+    const currentFrame = isPaused ? (state._lastFrameCount || state.frameCount || 0) : (state.frameCount || 0);
+    if (!isPaused) {
+        state._lastFrameCount = currentFrame; // 保存最后一帧，用于暂停时显示
+    }
+    orders = orders.filter(order => {
+        if (order.isFlash && order.expiresAt) {
+            // 如果游戏暂停，不检查过期（保持显示）
+            if (isPaused) return true;
+            return currentFrame < order.expiresAt; // 未过期
+        }
+        return true; // 普通订单不过期
+    });
+    // 更新state.orders，移除过期订单（只在未暂停时）
+    if (!isPaused) {
+        state.orders = orders;
+    }
+    
+    // 排序：急单在前
+    orders.sort((a, b) => {
+        if (a.isFlash && !b.isFlash) return -1;
+        if (!a.isFlash && b.isFlash) return 1;
+        return 0;
+    });
     
     // 保存订单按钮位置供点击检测使用
     state._warehouseOrderButtons = [];
@@ -383,26 +410,67 @@ function drawWarehouseOrdersTab(x, y, w, h) {
     visibleOrders.forEach((order, idx) => {
         const orderY = y + idx * (orderH + gapY);
         const canDeliver = canDeliverOrder(order, wh);
+        const isFlash = order.isFlash || false;
         
-        // 订单卡片背景
-        ctx.fillStyle = canDeliver ? '#E8F5E9' : '#F5F5F5';
+        // 📱 [智能急单系统] 急单使用不同的背景色
+        ctx.fillStyle = isFlash 
+            ? (canDeliver ? '#FFF3E0' : '#FFEBEE')  // 急单：橙色/红色系
+            : (canDeliver ? '#E8F5E9' : '#F5F5F5'); // 普通订单：绿色/灰色系
         ctx.beginPath();
         ctx.roundRect(startX, orderY, orderW, orderH, screenWidth * 0.024);
         ctx.fill();
         
-        // 边框
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = canDeliver ? '#4CAF50' : '#E0E0E0';
+        // 📱 [智能急单系统] 急单使用红色边框，普通订单使用绿色/灰色边框
+        ctx.lineWidth = isFlash ? 3 : 2; // 急单边框更粗
+        ctx.strokeStyle = isFlash 
+            ? '#FF6B35'  // 急单：橙红色
+            : (canDeliver ? '#4CAF50' : '#E0E0E0'); // 普通订单：绿色/灰色
         ctx.beginPath();
         ctx.roundRect(startX, orderY, orderW, orderH, screenWidth * 0.024);
         ctx.stroke();
         
-        // 订单编号
+        // 📱 [智能急单系统] 急单显示特殊标识
+        const orderTitle = isFlash 
+            ? `📱 急单 #${idx + 1}` 
+            : `订单 #${idx + 1}`;
         ctx.font = `bold ${screenWidth * 0.028}px Arial`;
         ctx.textAlign = 'left';
-        ctx.fillStyle = '#5D4037';
+        ctx.fillStyle = isFlash ? '#FF6B35' : '#5D4037';
         ctx.textBaseline = 'top';
-        ctx.fillText(`订单 #${idx + 1}`, startX + screenWidth * 0.03, orderY + screenWidth * 0.05);
+        ctx.fillText(orderTitle, startX + screenWidth * 0.03, orderY + screenWidth * 0.05);
+        
+        // 📱 [智能急单系统] 急单显示倒计时进度条
+        if (isFlash && order.expiresAt) {
+            const totalDuration = require('../config.js').CONF.FLASH_ORDER_DURATION || 1800;
+            const remaining = Math.max(0, order.expiresAt - currentFrame);
+            const progress = remaining / totalDuration;
+            const timeRemaining = Math.ceil(remaining / 60); // 转换为秒
+            
+            // 倒计时文字
+            ctx.font = `bold ${screenWidth * 0.022}px Arial`;
+            ctx.fillStyle = '#FF6B35';
+            ctx.textAlign = 'right';
+            ctx.fillText(`${timeRemaining}秒`, startX + orderW - screenWidth * 0.03, orderY + screenWidth * 0.05);
+            
+            // 倒计时进度条
+            const progressBarW = orderW - screenWidth * 0.06;
+            const progressBarH = screenWidth * 0.008;
+            const progressBarX = startX + screenWidth * 0.03;
+            const progressBarY = orderY + screenWidth * 0.11;
+            
+            // 背景
+            ctx.fillStyle = 'rgba(255,107,53,0.2)';
+            ctx.beginPath();
+            ctx.roundRect(progressBarX, progressBarY, progressBarW, progressBarH, progressBarH / 2);
+            ctx.fill();
+            
+            // 进度
+            const progressColor = progress > 0.3 ? '#FF6B35' : '#F44336'; // 剩余时间少时变红
+            ctx.fillStyle = progressColor;
+            ctx.beginPath();
+            ctx.roundRect(progressBarX, progressBarY, progressBarW * progress, progressBarH, progressBarH / 2);
+            ctx.fill();
+        }
         
         const requires = order.requires || {};
         // 使用图片显示需求

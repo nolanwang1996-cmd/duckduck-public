@@ -15,7 +15,7 @@ const { drawButton } = require('../../components/components/Button.js');
 const { getItemConfig, getAllItems, getItemsByType } = require('../config_items.js');
 const { useItem, saveGame } = require('../logic.js');
 const { AUDIO } = require('../resources.js');
-const { showMsg } = require('../model.js');
+// 🛑 [弹窗内提示] 已移除 showMsg，统一使用 setSupplyNotice 避免被弹窗遮住
 const CONFIG = require('./supply_modal_config.js');
 
 /**
@@ -587,18 +587,21 @@ function handleBuyItem(itemId) {
             buyItem(itemId);
             return;
         }
-        showMsg('道具不存在');
+        // 🛑 [弹窗内提示] 使用弹窗内提示，避免被遮住
+        setSupplyNotice('道具不存在', 'error');
         return;
     }
     
     if (state.money < item.priceBuy) {
-        showMsg('💰 金币不足');
+        // 🛑 [弹窗内提示] 使用弹窗内提示，避免被遮住
+        setSupplyNotice('💰 金币不足', 'error');
         return;
     }
     const currentLevel = (state.levelIndex ?? 0) + 1;
     const requiredLevel = item.level || 1;
     if (currentLevel < requiredLevel) {
-        showMsg(`⚠️ Lv.${requiredLevel} 解锁后可购买`);
+        // 🛑 [弹窗内提示] 使用弹窗内提示，避免被遮住
+        setSupplyNotice(`⚠️ Lv.${requiredLevel} 解锁后可购买`, 'warning');
         return;
     }
     
@@ -643,7 +646,8 @@ function handleBuyItem(itemId) {
         // permanent → state.permanent[itemId]=true
         if (!state.permanent) state.permanent = {};
         if (state.permanent[itemId]) {
-            showMsg('⚠️ 已拥有该永久道具');
+            // 🛑 [弹窗内提示] 使用弹窗内提示，避免被遮住
+            setSupplyNotice('⚠️ 已拥有该永久道具', 'warning');
             return;
         }
         const { spend } = require('../economy.js');
@@ -664,13 +668,15 @@ function handleBuyItem(itemId) {
 function handleUseItem(itemId) {
     const item = getItemConfig(itemId);
     if (!item || item.type !== 'consumable') {
-        showMsg('只能使用消耗品');
+        // 🛑 [弹窗内提示] 使用弹窗内提示，避免被遮住
+        setSupplyNotice('只能使用消耗品', 'warning');
         return;
     }
     
     const qty = state.inventory[itemId] || 0;
     if (qty <= 0) {
-        showMsg('数量不足');
+        // 🛑 [弹窗内提示] 使用弹窗内提示，避免被遮住
+        setSupplyNotice('数量不足', 'error');
         return;
     }
     
@@ -689,13 +695,15 @@ function handleEquipItem(itemId) {
     
     const eq = state.equipment[itemId];
     if (!eq) {
-        showMsg('道具不存在');
+        // 🛑 [弹窗内提示] 使用弹窗内提示，避免被遮住
+        setSupplyNotice('道具不存在', 'error');
         return;
     }
     
     // 切换装备状态
     eq.equipped = !eq.equipped;
-    showMsg(eq.equipped ? `✅ 装备 ${item.name}` : `卸下 ${item.name}`);
+    // 🛑 [弹窗内提示] 使用弹窗内提示，避免被遮住
+    setSupplyNotice(eq.equipped ? `✅ 装备 ${item.name}` : `卸下 ${item.name}`, 'info');
     
     const { saveGame } = require('../logic.js');
     saveGame();

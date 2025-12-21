@@ -175,10 +175,59 @@ function deliverOrder(order, warehouse) {
     };
 }
 
+/**
+ * 📱 [智能急单系统] 生成救急订单
+ * @param {Object} warehouse - 仓库状态
+ * @param {number} frameCount - 当前帧数
+ * @returns {Object|null} 急单对象，如果无法生成则返回null
+ */
+function generateBailoutOrder(warehouse, frameCount) {
+    if (!warehouse) return null;
+    
+    const eggNormal = warehouse.egg_normal || 0;
+    const eggGolden = warehouse.egg_golden || 0;
+    
+    let requires = {};
+    let baseReward = 0;
+    
+    // 智能需求：优先使用库存最多的资源
+    if (eggNormal > 5) {
+        // 如果普通蛋 > 5，就要普通蛋（数量 = 库存的80%）
+        const count = Math.max(1, Math.floor(eggNormal * 0.8));
+        requires.egg_normal = count;
+        requires.egg_golden = 0;
+        baseReward = count * (CONF.PRICE_EGG || 0.4);
+    } else if (eggGolden > 0) {
+        // 如果普通蛋不足，但有黄金蛋，要黄金蛋
+        requires.egg_normal = 0;
+        requires.egg_golden = 1;
+        baseReward = 1 * (CONF.PRICE_SWAN_EGG || 8.0);
+    } else {
+        // 如果都没有，生成一个小的普通蛋订单（至少1个）
+        requires.egg_normal = 1;
+        requires.egg_golden = 0;
+        baseReward = 1 * (CONF.PRICE_EGG || 0.4);
+    }
+    
+    // 高额奖励：基础价值 × 3.0倍（溢价）
+    const rewardMoney = baseReward * 3.0;
+    
+    return {
+        id: `flash_order_${Date.now()}_${Math.random()}`,
+        requires: requires,
+        rewardMoney: Math.floor(rewardMoney * 10) / 10, // 保留1位小数
+        bonus: {},
+        isFlash: true,  // 标记为急单
+        expiresAt: frameCount + CONF.FLASH_ORDER_DURATION,  // 过期时间
+        desc: "急缺！高价回收！"
+    };
+}
+
 module.exports = {
     generateOrders,
     canDeliverOrder,
-    deliverOrder
+    deliverOrder,
+    generateBailoutOrder
 };
 
 

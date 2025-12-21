@@ -14,8 +14,12 @@ const { drawModal } = require('../../components/components/Modal.js');
 const { drawTabs } = require('../../components/components/Tabs.js');
 const { drawButton: drawButtonComponent } = require('../../components/components/Button.js');
 const { setModalOpen } = require('../ui_motion.js');
-const { moveDuckToBarn, moveDuckToField, upgradeBarn, sellDuck, getBarnUpgradeInfo, saveGame, getDuckPrice, calculateBarnMaintenanceCost, getBarnCapacity, getBarnDuckCount } = require('../logic.js');
-const { drawPrettyButton } = require('../render.js');
+// 🟢 引入所需的逻辑函数
+const { 
+  moveDuckToBarn, moveDuckToField, upgradeBarn, sellDuck, getBarnUpgradeInfo, 
+  saveGame, getDuckPrice, calculateBarnMaintenanceCost, getBarnCapacity, 
+  getBarnDuckCount, restAllTiredDucks, deployHealthyDucks 
+} = require('../logic.js');
 const CONFIG = require('./barn_modal_config.js');
 
 function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
@@ -99,6 +103,101 @@ function getDuckLabel(d) {
   const sellInfo = calculateSellPrice(d);
   
   return `${typeText}${name}  ¥${sellInfo.net.toFixed(0)}  成长:${Math.floor(g)}%`;
+}
+
+// 🟢 [新增] 绘制经理工位 (Manager Slot)
+function drawManagerSlot(x, y, w, h) {
+  // 确保 state.barn 数据存在
+  if (!state.barn) state.barn = { managerId: null, isAutoSwapOn: false };
+
+  // 背景框
+  ctx.save();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.1)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  // 标题
+  ctx.fillStyle = '#666';
+  ctx.font = 'bold 12px Arial';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText('轮班经理', x + 8, y + 6);
+
+  // 经理头像区域
+  const slotSize = h - 12;
+  const slotX = x + w - slotSize - 6;
+  const slotY = y + 6;
+  
+  // 绘制虚线框或头像背景
+  ctx.fillStyle = '#FFF';
+  ctx.beginPath();
+  ctx.roundRect(slotX, slotY, slotSize, slotSize, 6);
+  ctx.fill();
+
+  const managerId = state.barn.managerId;
+  const managerDuck = managerId ? state.ducks.find(d => d.id === managerId) : null;
+
+  if (managerDuck) {
+    // 绘制经理头像
+    const sprite = IMG.duckSprites && IMG.duckSprites[managerDuck.duckType] ? IMG.duckSprites[managerDuck.duckType] : IMG.duck;
+    if (sprite && sprite.complete) {
+      drawSafe(sprite, slotX + 2, slotY + 2, slotSize - 4, slotSize - 4);
+    }
+    // 绘制 "工作中" 标记
+    ctx.fillStyle = '#4CAF50';
+    ctx.beginPath();
+    ctx.arc(slotX + slotSize, slotY + slotSize, 6, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // 空缺状态
+    ctx.fillStyle = '#DDD';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '20px Arial';
+    ctx.fillText('+', slotX + slotSize/2, slotY + slotSize/2);
+    
+    // 提示文字
+    ctx.fillStyle = '#999';
+    ctx.font = '10px Arial';
+    ctx.textAlign = 'left';
+    ctx.fillText('需Elder', x + 8, y + 24);
+  }
+
+  // 绘制开关 (Toggle Switch) - 只有有经理时才亮起
+  const switchW = 36;
+  const switchH = 18;
+  const switchX = x + 60; // 放在标题右侧
+  const switchY = y + 6;
+  
+  const isOn = state.barn.isAutoSwapOn;
+  const isActive = !!managerDuck; // 有经理才能开
+
+  ctx.fillStyle = isActive ? (isOn ? '#4CAF50' : '#CCC') : '#EEE';
+  ctx.beginPath();
+  ctx.roundRect(switchX, switchY, switchW, switchH, switchH/2);
+  ctx.fill();
+
+  // 开关圆钮
+  const knobSize = switchH - 4;
+  const knobX = isOn ? (switchX + switchW - knobSize - 2) : (switchX + 2);
+  const knobY = switchY + switchH / 2;
+  ctx.fillStyle = '#FFF';
+  ctx.beginPath();
+  ctx.arc(knobX + knobSize/2, knobY, knobSize/2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+
+  // 返回点击区域
+  return {
+    slotRect: { x: slotX, y: slotY, w: slotSize, h: slotSize }, // 点击头像换人
+    switchRect: { x: switchX, y: switchY, w: switchW, h: switchH }, // 点击开关
+    fullRect: { x, y, w, h } // 整个区域
+  };
 }
 
 function drawButton(r, text, enabled = true, colorType = 'green') {
@@ -503,83 +602,83 @@ function drawBarnModal() {
       const field = all.filter(d => d.onField === true);
       const barn  = all.filter(d => d.onField !== true);
 
-      // 🟢 [一键管理] 绘制一键操作按钮（在列表上方，固定在scrollable区域顶部）
-      // 🛑 [缩小按钮] 按钮高度从40减小到32，宽度也相应调整
-      const buttonAreaH = 80; // 按钮区域高度（包含按钮 + 维护费文本 + 容量信息），从90减小到80
-      const buttonH = 32; // 从40减小到32
+      // 🟢 [一键管理] 绘制一键操作按钮
+      // 🟢 [布局优化] 增加高度以容纳"经理工位"
+      const buttonH = 32;
+      const managerSlotH = 44; // 经理工位高度
+      const infoAreaH = 20;
+      // 总固定区域高度：按钮(32) + 间距(6) + 经理区(44) + 间距(6) + 信息(20)
+      const topSectionTotalH = buttonH + 6 + managerSlotH + 6 + infoAreaH;
+      
       const buttonGap = 10;
       const buttonW = (contentRect.w - buttonGap) / 2;
-      // 按钮位置：scrollableStartY（固定位置，不受滚动影响，因为我们在绘制时处理）
       const buttonY = scrollableStartY;
       const restBtnRect = { x: contentRect.x, y: buttonY, w: buttonW, h: buttonH };
       const deployBtnRect = { x: contentRect.x + buttonW + buttonGap, y: buttonY, w: buttonW, h: buttonH };
       
-      // 绘制"一键休息"按钮（黄色/警告色）
       drawButton(restBtnRect, '一键休息', true, 'yellow');
-      // 绘制"一键出战"按钮（绿色/主色）
       drawButton(deployBtnRect, '一键出战', true, 'green');
       
-      // 🟢 [维护费可视化] 在按钮下方显示当前维护费用和容量信息（左右排列）
-      const maintenanceCost = calculateBarnMaintenanceCost();
-      const barnCapacity = getBarnCapacity();
-      const barnDuckCount = getBarnDuckCount();
-      const infoTextY = buttonY + buttonH + 6; // 上移，间距从8改为6
-      
+      // 🟢 [绘制经理工位] 在一键按钮下方
+      const managerY = buttonY + buttonH + 6;
+      // 经理工位只占一半宽度，右边留给其他信息或者留白
+      // 暂时让它占 60% 宽度，显得精致一点
+      const managerSlotW = contentRect.w * 0.6;
+      const managerHit = drawManagerSlot(contentRect.x, managerY, managerSlotW, managerSlotH);
+
+      // 🟢 [维护费 & 容量] 放在经理工位右侧或者下方
+      // 这里选择放在经理工位右侧，充分利用空间
+      const infoX = contentRect.x + managerSlotW + 10;
+      const infoW = contentRect.w - managerSlotW - 10;
+      const infoCenterY = managerY + managerSlotH / 2;
+
       ctx.save();
-      ctx.textBaseline = 'top';
-      
-      // 维护费用（左侧）
-      ctx.font = `bold ${screenWidth * 0.032}px Arial`; // 约 14px
-      ctx.fillStyle = maintenanceCost > 0 ? '#FF6B35' : '#666666'; // 橙色（醒目）或灰色（无费用）
       ctx.textAlign = 'left';
-      const costText = maintenanceCost > 0 ? `维护中: -¥${maintenanceCost.toFixed(1)}/秒` : '无维护费用';
-      ctx.fillText(costText, contentRect.x, infoTextY);
+      ctx.textBaseline = 'middle';
       
-      // 🟢 [鸭棚容量限制] 显示容量信息（右侧）
-      ctx.font = `${screenWidth * 0.028}px Arial`; // 约 12px
-      ctx.fillStyle = barnDuckCount >= barnCapacity ? '#F44336' : '#666666'; // 满员时红色警告
-      ctx.textAlign = 'right';
-      const capacityText = `床位: ${barnDuckCount}/${barnCapacity}`;
-      ctx.fillText(capacityText, contentRect.x + contentRect.w, infoTextY);
+      // 维护费
+      const maintenanceCost = calculateBarnMaintenanceCost();
+      ctx.font = `bold ${screenWidth * 0.028}px Arial`;
+      ctx.fillStyle = maintenanceCost > 0 ? '#FF6B35' : '#999';
+      const costText = maintenanceCost > 0 ? `-¥${maintenanceCost.toFixed(1)}/s` : '无费用';
+      ctx.fillText(costText, infoX, infoCenterY - 8);
+
+      // 容量
+      ctx.fillStyle = barnDuckCount >= barnCapacity ? '#F44336' : '#666';
+      const capText = `床位: ${barnDuckCount}/${barnCapacity}`;
+      ctx.fillText(capText, infoX, infoCenterY + 8);
       ctx.restore();
-      
-      // 🛑 [修复按钮点击] 存储按钮区域到 hit 对象，按钮坐标已经是绝对坐标（因为 restBtnRect.x = contentRect.x）
-      // 注意：这里先初始化，后面绘制列表时会合并，不会覆盖
+
+      // 存储点击区域
       if (!state._barnModalHit) state._barnModalHit = {};
       state._barnModalHit.restBtnRect = restBtnRect;
       state._barnModalHit.deployBtnRect = deployBtnRect;
-      state._barnModalHit.tab = tab; // 提前设置 tab，避免后面覆盖时丢失
+      state._barnModalHit.managerHit = managerHit; // 🟢 存储经理区域
+      state._barnModalHit.tab = tab;
 
-      // 🛑 [弹窗内提示] 绘制提示信息（在按钮下方）
+      // 提示信息
       const frameCount = state.frameCount || 0;
       let noticeAreaHeight = 0;
       if (state._barnModalNotice && frameCount <= state._barnModalNotice.expires) {
-        noticeAreaHeight = 25; // 提示区域高度
-        const noticeY = infoTextY + 20; // 在信息文本下方
+        noticeAreaHeight = 25;
+        const noticeY = managerY + managerSlotH + 6;
         ctx.save();
         ctx.font = `bold ${screenWidth * 0.028}px Arial`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         
-        // 根据类型设置颜色
-        let noticeColor = '#333333';
+        let noticeColor = '#333';
         if (state._barnModalNotice.type === 'success') noticeColor = '#4CAF50';
         else if (state._barnModalNotice.type === 'warning') noticeColor = '#FF6B35';
         else if (state._barnModalNotice.type === 'info') noticeColor = '#2196F3';
         
         ctx.fillStyle = noticeColor;
-        ctx.fillText(state._barnModalNotice.text, contentRect.x + contentRect.w / 2, noticeY);
+        ctx.fillText(state._barnModalNotice.text, contentRect.x + contentRect.w / 2, noticeY + 12);
         ctx.restore();
-      } else {
-        // 清除过期的提示
-        if (state._barnModalNotice) {
-          delete state._barnModalNotice;
-        }
       }
-      
-      // 🟢 计算列表实际需要的高度（减去按钮区域）- 上移，间距缩小
-      const infoAreaHeight = 20; // 信息区域高度（维护费用+床位），从24减小到20
-      const listAreaStartY = buttonY + buttonH + infoAreaHeight + noticeAreaHeight + 2; // 按钮下方留2px间距（从4改为2，进一步缩小间距）
+
+      // 计算列表区域
+      const listAreaStartY = buttonY + topSectionTotalH + (noticeAreaHeight > 0 ? noticeAreaHeight + 6 : 2);
       const gap = screenWidth * CONFIG.list.gap;
       const headerH = screenWidth * CONFIG.list.headerHeight;
       const itemH = screenWidth * CONFIG.item.itemHeight;
@@ -591,38 +690,43 @@ function drawBarnModal() {
       
       const fieldContentH = fieldPages > 0 ? headerH + fieldPages * (itemH + itemGap) - itemGap : 0;
       const barnContentH = barnPages > 0 ? headerH + barnPages * (itemH + itemGap) - itemGap : 0;
-      const totalContentH = buttonAreaH + 10 + fieldContentH + gap + barnContentH; // 包含按钮区域高度
+      // 总内容高度 = 固定头部 + 列表内容
+      // 注意：fixedAreaHeight 已经是 Modal 组件处理的 title+tabs
+      // 这里 totalContentH 指的是 scrollable 区域内的"虚拟内容总高度"
+      const totalContentH = (listAreaStartY - scrollableStartY) + fieldContentH + gap + barnContentH;
       
-      // 🟢 限制滚动范围（按钮区域不滚动，只有列表区域滚动）
-      const listContentH = fieldContentH + gap + barnContentH; // 只有列表区域的高度
-      const maxScroll = Math.max(0, listContentH - (scrollableHeight - buttonAreaH - 10));
+      // 列表内容高度
+      const listContentH = fieldContentH + gap + barnContentH;
+      const listVisibleH = scrollableHeight - (listAreaStartY - scrollableStartY);
+      
+      const maxScroll = Math.max(0, listContentH - listVisibleH);
       if (state._barnScrollY > 0) state._barnScrollY = 0;
       if (state._barnScrollY < -maxScroll) state._barnScrollY = -maxScroll;
 
-      // 🟢 绘制列表（使用可滚动区域，减去按钮区域）
-      const adjustedScrollableHeight = scrollableHeight - buttonAreaH - 10; // 减去按钮区域和间距
-      const listStartY = listAreaStartY + (contentRect.scrollY || 0); // 列表位置受滚动影响
-      const listH = adjustedScrollableHeight;
+      // 绘制列表
+      const listStartY = listAreaStartY + (contentRect.scrollY || 0);
+      // 列表可见高度 = 剩余空间
+      const listH = Math.max(0, listVisibleH); // 确保不为负
       const halfH = Math.floor((listH - gap) / 2);
 
-      const fieldBox = { x: contentRect.x, y: listStartY, w: contentRect.w, h: halfH };
-      const barnBox  = { x: contentRect.x, y: listStartY + halfH + gap, w: contentRect.w, h: halfH };
+      // 只有当高度足够时才绘制
+      if (halfH > 20) {
+        const fieldBox = { x: contentRect.x, y: listStartY, w: contentRect.w, h: halfH };
+        const barnBox  = { x: contentRect.x, y: listStartY + halfH + gap, w: contentRect.w, h: halfH };
 
-      // 绘制两块列表
-      // 🛑 [修复按钮点击] 确保按钮区域不被覆盖，使用 Object.assign 合并而不是覆盖
-      const listHit = {
-        tab,
-        fieldMeta: drawList(fieldBox, '水面', field, 'pageField', true),
-        barnMeta:  drawList(barnBox,  '鸭棚', barn,  'pageBarn', false),
-        modalInfo,
-        scrollableArea: { // 🟢 存储可滚动区域信息
-          y: scrollableStartY,
-          h: scrollableHeight,
-          contentH: totalContentH
-        }
-      };
-      // 🛑 [修复按钮点击] 合并按钮区域和列表区域，而不是覆盖
-      state._barnModalHit = Object.assign({}, state._barnModalHit || {}, listHit);
+        const listHit = {
+          tab,
+          fieldMeta: drawList(fieldBox, '水面', field, 'pageField', true),
+          barnMeta:  drawList(barnBox,  '鸭棚', barn,  'pageBarn', false),
+          modalInfo,
+          scrollableArea: {
+            y: scrollableStartY,
+            h: scrollableHeight,
+            contentH: totalContentH
+          }
+        };
+        state._barnModalHit = Object.assign({}, state._barnModalHit || {}, listHit);
+      }
       
       // 🟢 绘制滚动条指示（如果内容超出可视区域）
       if (totalContentH > scrollableHeight && maxScroll > 0) {
@@ -714,43 +818,114 @@ function handleBarnModalClick(x, y) {
 
       // 管理面板（⚡ 一键配队已下线）
 
-      // 🟢 [一键管理] 处理一键操作按钮点击
-      if (hit.restBtnRect && inRect(x, y, hit.restBtnRect)) {
-        const { restAllTiredDucks } = require('../logic.js');
-        const count = restAllTiredDucks();
-        // 🛑 [弹窗内提示] 在弹窗内显示提示信息
+  // 🟢 [经理工位点击逻辑]
+  if (tab === 'manage' && hit.managerHit) {
+    // 1. 点击开关
+    if (inRect(x, y, hit.managerHit.switchRect)) {
+      if (!state.barn.managerId) {
         const frameCount = state.frameCount || 0;
-        if (count > 0) {
-          state._barnModalNotice = { text: `${count}只鸭子已回棚休息`, type: 'success', expires: frameCount + 120 };
-          AUDIO.play('btn');
-          // 🟢 [修复] 强制刷新弹窗显示
-          state._barnModalHit = null; // 强制重新计算
-        } else if (count === -1) {
-          // 鸭棚已满
-          state._barnModalNotice = { text: '🏠 鸭棚床位已满，无法休息！', type: 'warning', expires: frameCount + 120 };
-          AUDIO.play('btn');
-        } else {
-          // 没有需要休息的鸭子
-          state._barnModalNotice = { text: '没有需要休息的鸭子（能量≥50且健康）', type: 'info', expires: frameCount + 120 };
-          AUDIO.play('btn');
-        }
+        state._barnModalNotice = { text: "❌ 请先任命一位经理！", type: 'warning', expires: frameCount + 120 };
+        AUDIO.play('btn');
         return true;
       }
-      
-      if (hit.deployBtnRect && inRect(x, y, hit.deployBtnRect)) {
-        const { deployHealthyDucks } = require('../logic.js');
-        const count = deployHealthyDucks();
-        // 🛑 [弹窗内提示] 在弹窗内显示提示信息
-        const frameCount = state.frameCount || 0;
-        if (count > 0) {
-          state._barnModalNotice = { text: `${count}只鸭子已出战`, type: 'success', expires: frameCount + 120 };
+      state.barn.isAutoSwapOn = !state.barn.isAutoSwapOn;
+      const status = state.barn.isAutoSwapOn ? "开启" : "关闭";
+      const frameCount = state.frameCount || 0;
+      state._barnModalNotice = { text: `自动轮班已${status}`, type: 'info', expires: frameCount + 120 };
+      AUDIO.play('btn');
+      saveGame();
+      return true;
+    }
+
+    // 2. 点击头像区域（任命/解雇）
+    if (inRect(x, y, hit.managerHit.slotRect) || inRect(x, y, hit.managerHit.fullRect)) {
+      if (state.barn.managerId) {
+        // 已有经理 -> 解雇
+        // 弹窗确认
+        if (typeof wx !== 'undefined' && wx.showModal) {
+          wx.showModal({
+            title: '解雇经理',
+            content: '确定要解雇当前经理吗？自动轮班将停止。',
+            success: (res) => {
+              if (res.confirm) {
+                state.barn.managerId = null;
+                state.barn.isAutoSwapOn = false;
+                const frameCount = state.frameCount || 0;
+                state._barnModalNotice = { text: '❌ 已解雇经理', type: 'info', expires: frameCount + 120 };
+                AUDIO.play('btn');
+                saveGame();
+              }
+            }
+          });
+        } else {
+          state.barn.managerId = null;
+          state.barn.isAutoSwapOn = false;
+          const frameCount = state.frameCount || 0;
+          state._barnModalNotice = { text: '❌ 已解雇经理', type: 'info', expires: frameCount + 120 };
+          AUDIO.play('btn');
+          saveGame();
+        }
+      } else {
+        // 无经理 -> 招聘
+        // 扫描符合条件的鸭子
+        const candidates = state.ducks.filter(d => 
+          !d.onField && // 必须在鸭棚里
+          ['elder', 'saver'].includes(d.duckType) // 必须是 Elder 或 Saver
+        );
+
+        if (candidates.length === 0) {
+          const frameCount = state.frameCount || 0;
+          state._barnModalNotice = { text: "⚠️ 鸭棚里没有适合当经理的鸭子 (Elder/Saver)", type: 'warning', expires: frameCount + 120 };
           AUDIO.play('btn');
         } else {
-          state._barnModalNotice = { text: '没有可出战的健康鸭子或水面已满', type: 'info', expires: frameCount + 120 };
-          AUDIO.play('btn');
+          // 自动选择第一个
+          // 进阶：如果要做得更好，可以弹出一个微型列表让选。这里先简便处理。
+          const newManager = candidates[0];
+          state.barn.managerId = newManager.id;
+          state.barn.isAutoSwapOn = true; // 自动开启
+          
+          const cfg = (CONF.DUCK_TYPES && CONF.DUCK_TYPES[newManager.duckType]) ? CONF.DUCK_TYPES[newManager.duckType] : null;
+          const duckName = cfg && cfg.name ? cfg.name : (newManager.duckType || '鸭子');
+          const frameCount = state.frameCount || 0;
+          state._barnModalNotice = { text: `✅ 已任命 ${duckName} 为经理！`, type: 'success', expires: frameCount + 120 };
+          AUDIO.play('achievement');
+          saveGame();
         }
-        return true;
       }
+      return true;
+    }
+  }
+
+  // 一键按钮逻辑
+  if (hit.restBtnRect && inRect(x, y, hit.restBtnRect)) {
+    const count = restAllTiredDucks();
+    const frameCount = state.frameCount || 0;
+    if (count > 0) {
+      state._barnModalNotice = { text: `${count}只鸭子已回棚休息`, type: 'success', expires: frameCount + 120 };
+      AUDIO.play('btn');
+      state._barnModalHit = null;
+    } else if (count === -1) {
+      state._barnModalNotice = { text: '🏠 鸭棚床位已满，无法休息！', type: 'warning', expires: frameCount + 120 };
+      AUDIO.play('btn');
+    } else {
+      state._barnModalNotice = { text: '没有需要休息的鸭子（能量≥50且健康）', type: 'info', expires: frameCount + 120 };
+      AUDIO.play('btn');
+    }
+    return true;
+  }
+  
+  if (hit.deployBtnRect && inRect(x, y, hit.deployBtnRect)) {
+    const count = deployHealthyDucks();
+    const frameCount = state.frameCount || 0;
+    if (count > 0) {
+      state._barnModalNotice = { text: `${count}只鸭子已出战`, type: 'success', expires: frameCount + 120 };
+      AUDIO.play('btn');
+    } else {
+      state._barnModalNotice = { text: '没有可出战的健康鸭子或水面已满', type: 'info', expires: frameCount + 120 };
+      AUDIO.play('btn');
+    }
+    return true;
+  }
 
       // 列表点击（需要补偿滚动偏移）
   const fieldMeta = hit.fieldMeta;
@@ -777,8 +952,13 @@ function handleBarnModalClick(x, y) {
       // 操作按钮（收回/放出）
       if (inRect(x, y, { ...row.actionBtnRect, y: row.actionBtnRect.y - scrollY })) {
         const ok = (row.action === '收回') ? moveDuckToBarn(row.duckIndex) : moveDuckToField(row.duckIndex);
-        if (!ok) showMsg('⚠️ 操作失败（可能水面已满）');
-        else AUDIO.play('btn');
+        const frameCount = state.frameCount || 0;
+        if (!ok) {
+          // 🛑 [弹窗内提示] 使用弹窗内提示，避免被遮住
+          state._barnModalNotice = { text: '⚠️ 操作失败（可能水面已满）', type: 'warning', expires: frameCount + 120 };
+        } else {
+          AUDIO.play('btn');
+        }
         saveGame();
         return true;
       }
@@ -839,7 +1019,9 @@ function handleBarnModalClick(x, y) {
         
         // 检查是否可以卖出（必须在鸭棚中）
         if (duck.onField === true) {
-          showMsg("⚠️ 只能卖出鸭棚中的鸭子！");
+          // 🛑 [弹窗内提示] 使用弹窗内提示，避免被遮住
+          const frameCount = state.frameCount || 0;
+          state._barnModalNotice = { text: '⚠️ 只能卖出鸭棚中的鸭子！', type: 'warning', expires: frameCount + 120 };
           AUDIO.play('btn');
           return true;
         }

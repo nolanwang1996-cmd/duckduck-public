@@ -300,7 +300,23 @@ const CONF = {
     CARRY_CAP_BONUS: 300,    // 继承上限 = moneyStart + 300
     SELL_BASE_MULT: 12,      // 卖价基础倍率（基于购买价格）
     // 🟢 [批次20] 调试模式
-    DEBUG: false             // 设置为 true 启用调试面板
+    DEBUG: false,             // 设置为 true 启用调试面板
+    
+    // 🌸 [生态共鸣] 生态共鸣系统配置
+    PRICE_DIAMOND: 50,        // 金荷花钻石奖励价格
+    HARMONY_DURATION: 900,     // 触发所需的完美帧数（约15秒，60fps）
+    
+    // 🏠 [鸭棚管理员] 管理员系统配置
+    MANAGER_TYPES: ['elder', 'saver'],  // 可以担任管理员的鸭子类型
+    AUTO_SWAP_LOW_ENERGY: 20,          // 场上鸭子体力低于此值自动召回
+    AUTO_SWAP_HIGH_ENERGY: 95,          // 鸭棚鸭子体力高于此值自动出战
+    MANAGER_COST_PER_SWAP: 0,            // 每次轮换的管理费（暂时设为0）
+    
+    // 📱 [智能急单系统] 追赶机制配置
+    FLASH_ORDER_MIN_LEVEL: 4,           // 4关起步
+    FLASH_ORDER_TIME_RATIO: 0.6,        // 时间过去60%
+    FLASH_ORDER_GOAL_RATIO: 0.5,        // 钱还没到50%
+    FLASH_ORDER_DURATION: 1800          // 持续30秒 (60fps)
 };
 
 // 🟢 [鸭子配置系统] 校验资源路径
