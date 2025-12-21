@@ -111,6 +111,7 @@ function drawWeatherOverlay() {
 
 /**
  * 🟢 [供需缺口扣款] 更新饥饿成本系统：计算供需缺口并扣款
+ * 🟢 [保命机制] 浮萍 < 10 持续5秒后，自动买饲料保命
  */
 function updateHungerCostSystem() {
     // 只在游戏运行中计算
@@ -150,6 +151,67 @@ function updateHungerCostSystem() {
     // 2. 计算供给：当前浮萍数量（作为"可用饲料"）
     const supply = Math.max(0, state.plants.length);
     
+    // 🟢 [保命机制] 初始化保命计时器
+    if (state.emergencyFeedTimer === undefined) {
+        state.emergencyFeedTimer = 0;
+    }
+    if (state.isEmergencyFeedMode === undefined) {
+        state.isEmergencyFeedMode = false;
+    }
+    
+    // 🟢 [保命机制] 检测浮萍 < 10 持续5秒后，自动买饲料保命
+    const EMERGENCY_FEED_THRESHOLD = 10; // 浮萍数量阈值
+    const EMERGENCY_FEED_DELAY_SECONDS = 5; // 持续5秒后触发
+    
+    if (supply < EMERGENCY_FEED_THRESHOLD) {
+        state.emergencyFeedTimer++;
+        
+        // 持续5秒后，自动买饲料保命
+        if (state.emergencyFeedTimer >= EMERGENCY_FEED_DELAY_SECONDS && !state.isEmergencyFeedMode) {
+            state.isEmergencyFeedMode = true;
+            const { pushTicker } = require('../logic.js');
+            pushTicker(`⚠️ 浮萍严重不足！自动购买保命饲料...`, 'critical');
+            
+            // 尝试自动买种子
+            const SEED_PRICE = 2.00; // 种子价格
+            const { spend, earn } = require('../economy.js');
+            const { liquidateWarehouseForMaintenance, liquidateDucksForMaintenance } = require('../logic.js');
+            
+            // 如果余额不足，先尝试抵债
+            if (state.money < SEED_PRICE) {
+                const shortage = SEED_PRICE - state.money;
+                liquidateWarehouseForMaintenance(shortage);
+                
+                if (state.money < SEED_PRICE) {
+                    const remainingShortage = SEED_PRICE - state.money;
+                    liquidateDucksForMaintenance(remainingShortage);
+                }
+            }
+            
+            // 如果现在有钱了，买种子
+            if (state.money >= SEED_PRICE) {
+                if (spend(SEED_PRICE, 'emergency_feed_seed', false)) {
+                    const { spawnPlants } = require('../model.js');
+                    spawnPlants(30); // 生成30个浮萍
+                    pushTicker(`🌱 已自动购买保命饲料 +30浮萍（仅保命，停止产蛋）`, 'critical');
+                }
+            } else {
+                // 没钱买种子，直接进入保命模式（持续扣钱）
+                pushTicker(`💀 资金不足无法购买饲料！进入保命模式（停止产蛋）`, 'critical');
+            }
+        }
+    } else {
+        // 浮萍 >= 10，重置保命计时器和模式
+        if (state.emergencyFeedTimer > 0) {
+            state.emergencyFeedTimer = 0;
+        }
+        if (state.isEmergencyFeedMode && supply >= EMERGENCY_FEED_THRESHOLD) {
+            state.isEmergencyFeedMode = false;
+            const { pushTicker } = require('../logic.js');
+            pushTicker(`✅ 浮萍恢复，退出保命模式`, 'info');
+        }
+    }
+    
     // 🟢 [饥饿缓冲] 初始化饥饿计时器
     if (state.starvationTimer === undefined) {
         state.starvationTimer = 0;
@@ -187,7 +249,15 @@ function updateHungerCostSystem() {
     }
     
     // 7. 计算最终扣款：缺口越大扣越多
-    const hungerCost = deficit * FEED_UNIT_PRICE * hungerCostRate * hungerMul;
+    // 🟢 [保命机制] 保命模式下，即使有浮萍也要扣保命费（只保命，不生产）
+    let hungerCost = 0;
+    if (state.isEmergencyFeedMode) {
+        // 保命模式：持续扣保命费（即使有浮萍）
+        hungerCost = totalDemand * FEED_UNIT_PRICE * hungerCostRate;
+    } else {
+        // 正常模式：只有缺口时才扣费
+        hungerCost = deficit * FEED_UNIT_PRICE * hungerCostRate * hungerMul;
+    }
     
     // 8. 记录到 state（方便 HUD/趋势箭头/复盘）
     state.lastHungerCost = hungerCost;
@@ -195,13 +265,53 @@ function updateHungerCostSystem() {
     state.hungerSupply = supply;
     state.hungerDeficit = deficit;
     
-    // 9. 扣款（如果缺口 > 0）
+    // 9. 扣款（如果缺口 > 0 或保命模式）
     if (hungerCost > 0) {
-        state.money = Math.max(-999999, state.money - hungerCost);
+        // 🟢 [保命机制] 保命模式下，尝试扣款，如果余额不足则抵债
+        const { spend } = require('../economy.js');
+        const { liquidateWarehouseForMaintenance, liquidateDucksForMaintenance, checkFail } = require('../logic.js');
         
-        // 🟢 [饥饿缓冲] 显示扣费提示：首次扣款时显示警告，之后每5秒显示一次
+        let paymentSuccess = spend(hungerCost, 'barn_feed', false);
+        
+        // 如果余额不足，尝试抵债
+        if (!paymentSuccess && hungerCost > 0) {
+            const currentMoney = state.money || 0;
+            const shortage = hungerCost - currentMoney;
+            
+            if (shortage > 0) {
+                // 先尝试用仓库资产抵债
+                liquidateWarehouseForMaintenance(shortage);
+                
+                // 如果还不够，尝试用鸭子抵债
+                if (state.money < hungerCost) {
+                    const remainingShortage = hungerCost - state.money;
+                    liquidateDucksForMaintenance(remainingShortage);
+                }
+                
+                // 再次尝试扣费
+                paymentSuccess = spend(hungerCost, 'barn_feed', false);
+            }
+        }
+        
+        // 🟢 [保命机制] 如果还是不够，检查是否破产
+        if (!paymentSuccess && state.money < hungerCost) {
+            // 记录待扣款，让 checkFail 处理
+            state._pendingCost = hungerCost;
+            if (checkFail && checkFail()) {
+                // 破产了，游戏结束
+                return;
+            }
+        }
+        
+        // 🟢 [饥饿缓冲] 显示扣费提示
         const STARVATION_BUFFER_SECONDS = 3;
-        if (state.starvationTimer === STARVATION_BUFFER_SECONDS) {
+        if (state.isEmergencyFeedMode) {
+            // 保命模式提示
+            if (state.frameCount % 300 === 0) {
+                const { pushTicker } = require('../logic.js');
+                pushTicker(`💀 保命饲料费 -¥${hungerCost.toFixed(1)}/s（停止产蛋）`, 'critical');
+            }
+        } else if (state.starvationTimer === STARVATION_BUFFER_SECONDS) {
             // 首次开始扣款时显示警告
             const { spawnFloatText } = require('../model.js');
             spawnFloatText(`⚠️ 浮萍耗尽！开始扣饲料费`, screenWidth/2, screenHeight/2 - 100, 24, '#FF6B35');
@@ -323,6 +433,108 @@ function updateDuckweedSystem() {
 /**
  * 更新昼夜循环
  */
+/**
+ * 🌸 [生态共鸣] 更新生态共鸣系统
+ * 检测浮萍密度是否在40%-60%之间，满足条件时生成金荷花
+ */
+function updateHarmonySystem(visualDensity) {
+    // 检查当前是否有金荷花存在
+    const hasHarmonyLotus = state.plants.some(p => p && !p.isDead && p.type === 'lotus_harmony');
+    state.isHarmonyActive = hasHarmonyLotus;
+    
+    // 如果已经有金荷花，不继续计时
+    if (hasHarmonyLotus) {
+        return;
+    }
+    
+    // 检测密度是否在40%-60%之间
+    const minDensity = 0.4;
+    const maxDensity = 0.6;
+    
+    if (visualDensity >= minDensity && visualDensity <= maxDensity) {
+        // 密度在完美区间，计时器增加
+        state.harmonyTimer = (state.harmonyTimer || 0) + 1;
+        
+        // 达到阈值时生成金荷花
+        if (state.harmonyTimer >= CONF.HARMONY_DURATION) {
+            spawnHarmonyLotus();
+            state.harmonyTimer = 0; // 重置计时器
+        }
+    } else {
+        // 密度超出区间，重置计时器
+        state.harmonyTimer = 0;
+    }
+}
+
+/**
+ * 🌸 [生态共鸣] 绘制金色光晕效果
+ */
+function drawHarmonyGlow() {
+    const harmonyTimer = state.harmonyTimer || 0;
+    const isActive = state.isHarmonyActive || false;
+    const threshold = CONF.HARMONY_DURATION || 900;
+    
+    // 当harmonyTimer接近阈值（80%以上）或isHarmonyActive为true时显示光晕
+    const shouldShow = isActive || (harmonyTimer > threshold * 0.8);
+    
+    if (shouldShow) {
+        const t = (state.frameCount || 0) * 0.05;
+        const glowIntensity = 0.15 + 0.05 * Math.sin(t); // 呼吸效果
+        
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 215, 0, ${glowIntensity})`;
+        ctx.fillRect(0, 0, screenWidth, screenHeight);
+        ctx.restore();
+    }
+}
+
+/**
+ * 🌸 [生态共鸣] 生成金荷花
+ */
+function spawnHarmonyLotus() {
+    const { Plant } = require('../model.js');
+    const { screenWidth, screenHeight, topOffset } = require('../env.js');
+    
+    // 在池塘随机位置生成
+    const minX = 40;
+    const maxX = screenWidth - 40;
+    const minY = topOffset + 120 + 10;
+    const maxY = screenHeight - 300 - 10;
+    
+    let attempts = 0;
+    let plant = null;
+    
+    do {
+        const x = minX + Math.random() * (maxX - minX);
+        const y = minY + Math.random() * (maxY - minY);
+        
+        plant = new Plant();
+        plant.x = x;
+        plant.y = y;
+        plant.type = 'lotus_harmony'; // 标记为金荷花
+        plant.isLotus = false; // 不是普通荷花，但可以吃
+        plant.targetSize = 50; // 设置大小
+        plant.size = 50;
+        plant.isDead = false;
+        
+        // 确保不在保护区域内
+        const { isInLotusProtectionZone } = require('../model.js');
+        if (!isInLotusProtectionZone(x, y, plant.size / 2)) {
+            break;
+        }
+        
+        attempts++;
+        if (attempts > 20) break; // 避免无限循环
+    } while (true);
+    
+    if (plant) {
+        state.plants.push(plant);
+        spawnFloatText("✨ 生态共鸣！", plant.x, plant.y - 30, 20, '#FFD700');
+        const { vibrate } = require('../utils.js');
+        vibrate('medium');
+    }
+}
+
 function updateDayNight() {
     if (state.levelClimate && state.levelClimate.nightCycle) {
         state.nightCycleTimer++;
@@ -397,10 +609,16 @@ function updateGameScreen() {
     const { updateTicker } = require('../logic.js');
     updateTicker();
     
+    // 📱 [智能急单系统] 检查并触发急单（每帧检查，但函数内部会做条件判断）
+    const { checkFlashOrderTrigger } = require('../logic.js');
+    checkFlashOrderTrigger();
+    
     // 🟢 [生命值系统] 鸭棚后勤逻辑（每60帧，即每秒调用一次）
     if (state.frameCount % 60 === 0) {
-        const { updateBarnLogic } = require('../logic.js');
+        const { updateBarnLogic, updateBarnManager } = require('../logic.js');
         updateBarnLogic();
+        // 🏠 [鸭棚管理员] 更新管理员自动化系统
+        updateBarnManager();
         // 🎨 [深度UI优化] 更新现金流速
         const { updateCashFlow } = require('../economy.js');
         updateCashFlow();
@@ -481,6 +699,9 @@ function updateGameScreen() {
     checkEcologicalCrisis(penaltyDensity);
     updateDecaySystem();
     updateMarketSystem();
+    
+    // 🌸 [生态共鸣] 检测完美生态密度（40%-60%）
+    updateHarmonySystem(visualDensity);
     
     // 🌿 [生态平衡系统] 每秒更新一次生态状态
     if (state.frameCount % 60 === 0) {
@@ -797,8 +1018,9 @@ function drawGameScreen() {
                                 const p = plants[idx];
                                 if (p && !p.isDead) {
                                     // 🟢 [性能优化] 视口剔除：只绘制屏幕内的植物
+                                    // 🌸 [生态共鸣] 排除金荷花（会在后面单独绘制）
                                     if (p.x >= -50 && p.x <= screenWidth + 50 && p.y >= -50 && p.y <= screenHeight + 50) {
-                                        if (!p.isLotus) p.draw(visualDensity);
+                                        if (!p.isLotus && p.type !== 'lotus_harmony') p.draw(visualDensity);
                                     }
                                 }
                             } catch (e) {
@@ -809,7 +1031,8 @@ function drawGameScreen() {
                         for (let i = 0; i < plants.length; i++) {
                             try {
                                 const p = plants[i];
-                                if (p && p.isLotus && !p.isDead) {
+                                // 🌸 [生态共鸣] 金荷花也需要绘制
+                                if (p && (p.isLotus || p.type === 'lotus_harmony') && !p.isDead) {
                                     if (p.x >= -50 && p.x <= screenWidth + 50 && p.y >= -50 && p.y <= screenHeight + 50) {
                                         p.draw(visualDensity);
                                     }
@@ -825,8 +1048,9 @@ function drawGameScreen() {
                                 const p = plants[i];
                                 if (p && !p.isDead) {
                                     // 🟢 [性能优化] 视口剔除
+                                    // 🌸 [生态共鸣] 排除金荷花（会在后面单独绘制）
                                     if (p.x >= -50 && p.x <= screenWidth + 50 && p.y >= -50 && p.y <= screenHeight + 50) {
-                                        if (!p.isLotus) p.draw(visualDensity);
+                                        if (!p.isLotus && p.type !== 'lotus_harmony') p.draw(visualDensity);
                                     }
                                 }
                             } catch (e) {
@@ -836,7 +1060,8 @@ function drawGameScreen() {
                         for (let i = 0; i < plants.length; i++) {
                             try {
                                 const p = plants[i];
-                                if (p && p.isLotus && !p.isDead) {
+                                // 🌸 [生态共鸣] 金荷花也需要绘制
+                                if (p && (p.isLotus || p.type === 'lotus_harmony') && !p.isDead) {
                                     if (p.x >= -50 && p.x <= screenWidth + 50 && p.y >= -50 && p.y <= screenHeight + 50) {
                                         p.draw(visualDensity);
                                     }
@@ -846,6 +1071,13 @@ function drawGameScreen() {
                             }
                         }
                     }
+                }
+                
+                // 🌸 [生态共鸣] 绘制金色光晕效果（当harmonyTimer接近阈值或isHarmonyActive时）
+                try {
+                    drawHarmonyGlow();
+                } catch (e) {
+                    console.error('[drawGameScreen] drawHarmonyGlow 失败:', e);
                 }
                 
                 // 🟢 主界面水面特效（底层：水波/航迹）

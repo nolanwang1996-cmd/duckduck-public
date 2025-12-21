@@ -90,6 +90,11 @@ function startLevel(levelIndex = (state.levelIndex ?? 0)) {
     state.isLevelClear = false;
     state.isGameOver = false;
     state.levelTimer = 0;
+    // 🌸 [生态共鸣] 重置生态共鸣状态
+    state.harmonyTimer = 0;
+    state.isHarmonyActive = false;
+    // 📱 [智能急单系统] 重置急单触发标志
+    state.hasTriggeredFlashOrder = false;
     
     // 🟢 [性能优化] 重置空间网格
     plantGrid = null;
@@ -2197,6 +2202,8 @@ function enterLevel(levelIndex, keepAssets = true) {
     // 🟢 [修复保存进度] 继续游戏时不重置这些状态，保持游戏进度
     if (!isResuming) {
         state.levelTimer = 0;
+        // 📱 [智能急单系统] 重置急单触发标志
+        state.hasTriggeredFlashOrder = false;
         state.nightCycleTimer = 0;
         state.duckweedGrowthAcc = 0;
         state.overflowPlants = 0;
@@ -2722,6 +2729,82 @@ function computeMainTactic() {
 }
 
 /**
+ * 📱 [智能急单系统] 检查并触发急单
+ * 在玩家劣势时（时间过去60%，进度不到50%）触发救急订单
+ */
+function checkFlashOrderTrigger() {
+    // 只在游戏进行中检查
+    if (state.screen !== 'game' || state.scene !== 'playing') {
+        return;
+    }
+    
+    // 条件检查
+    const level = state.level || state.levelIndex + 1;
+    if (level < CONF.FLASH_ORDER_MIN_LEVEL) {
+        return; // 4关起步
+    }
+    
+    if (state.hasTriggeredFlashOrder) {
+        return; // 本局已触发过
+    }
+    
+    // 检查进度：当前钱 / 目标钱
+    const target = state.levelConfig?.moneyTarget ?? state.goalMoney ?? CONF.TARGET_MONEY;
+    if (target <= 0) return;
+    
+    // 计算当前进度（基于净利润）
+    const income = Number.isFinite(state.runIncome) ? state.runIncome : 0;
+    const expense = Number.isFinite(state.runExpense) ? state.runExpense : 0;
+    const netProfit = income - expense;
+    const levelProgress = netProfit / target;
+    
+    if (levelProgress >= CONF.FLASH_ORDER_GOAL_RATIO) {
+        return; // 进度已达到50%，不需要救急
+    }
+    
+    // 检查时间：已过时间 / 总时间
+    const levelDurationS = state.levelConfig?.durationS || state.levelConfig?.duration_s || 210; // 默认210秒
+    const totalTime = levelDurationS * 60; // 转换为帧数
+    const timeElapsed = state.levelTimer || 0;
+    
+    if (timeElapsed <= totalTime * CONF.FLASH_ORDER_TIME_RATIO) {
+        return; // 时间还没过去60%
+    }
+    
+    // 所有条件满足，触发急单
+    const { generateBailoutOrder } = require('./orders.js');
+    const flashOrder = generateBailoutOrder(state.warehouse, state.frameCount);
+    
+    if (flashOrder) {
+        // 添加到订单列表
+        if (!state.orders) {
+            state.orders = [];
+        }
+        state.orders.push(flashOrder);
+        
+        // 标记已触发
+        state.hasTriggeredFlashOrder = true;
+        
+        // 播放提示音效
+        try {
+            AUDIO.play('alert');
+        } catch (e) {
+            // 如果没有alert音效，使用btn音效
+            try {
+                AUDIO.play('btn');
+            } catch (e2) {
+                // 忽略音效错误
+            }
+        }
+        
+        // 显示提示消息
+        showMsg("📱 收到一笔紧急高价订单！");
+        
+        console.log('[急单系统] 已触发救急订单:', flashOrder);
+    }
+}
+
+/**
  * 🟢 [任务⑨] 统一过关处理函数
  * @param {Object} state - 游戏状态
  */
@@ -2876,10 +2959,40 @@ function saveProgress() {
 /**
  * 🟢 [修复套利] 统一失败入口：checkFail（唯一真理）
  * 🛑 [破产保护] 现金 <= 0 时，先强制变卖资产，直到真的破产才失败
+ * 🟢 [保命机制] 处理余额不足扣款的情况（如余额1，扣款5，也是破产）
  */
 function checkFail() {
     // ✅ 已胜利则不再失败（避免同一帧既胜利又失败的竞态）
     if (state.levelWon) return false;
+    
+    // 🟢 [保命机制] 检查是否有待扣款但余额不足的情况
+    const pendingCost = state._pendingCost || 0;
+    if (pendingCost > 0 && state.money < pendingCost) {
+        // 余额不足支付待扣款，尝试抵债
+        const { liquidateWarehouseForMaintenance, liquidateDucksForMaintenance } = require('./logic.js');
+        const shortage = pendingCost - state.money;
+        
+        // 先尝试用仓库资产抵债
+        liquidateWarehouseForMaintenance(shortage);
+        
+        // 如果还不够，尝试用鸭子抵债
+        if (state.money < pendingCost) {
+            const remainingShortage = pendingCost - state.money;
+            liquidateDucksForMaintenance(remainingShortage);
+        }
+        
+        // 如果还是不够，破产
+        if (state.money < pendingCost) {
+            state.failReason = state.failReason || "bankrupt";
+            const { pushTicker } = require('./logic.js');
+            pushTicker(`💀 破产！余额不足支付保命费用（余额¥${state.money.toFixed(2)}，需¥${pendingCost.toFixed(2)}）`, 'critical');
+            showMsg(`💀 破产！余额不足支付保命费用，游戏结束`);
+            return true;
+        }
+        
+        // 清除待扣款标记
+        state._pendingCost = 0;
+    }
     
     // 🛑 [破产保护] 现金 <= 0 时，先尝试强制变卖资产
     if (state.money <= 0) {
@@ -2899,6 +3012,8 @@ function checkFail() {
                 const { earn } = require('./economy.js');
                 earn(warehouseValue, 'bankrupt_protection_warehouse', null, true);
                 state.warehouse = { egg_normal: 0, egg_golden: 0 };
+                const { pushTicker } = require('./logic.js');
+                pushTicker(`⚠️ 资金不足，已自动变卖仓库资产 +¥${warehouseValue.toFixed(2)}`, 'warning');
                 showMsg(`⚠️ 资金不足，已自动变卖仓库资产 +¥${warehouseValue.toFixed(2)}`);
                 state._bankruptProtectionAttempted = false; // 重置，允许再次检查
                 return false; // 继续游戏
@@ -2920,6 +3035,8 @@ function checkFail() {
                     // 只卖一只，避免一次性卖太多
                     const { duck, idx } = ducksToSell[0];
                     if (sellDuck(idx, false)) {
+                        const { pushTicker } = require('./logic.js');
+                        pushTicker(`⚠️ 资金不足，已自动变卖成长度最高的鸭子`, 'warning');
                         showMsg(`⚠️ 资金不足，已自动变卖成长度最高的鸭子`);
                         state._bankruptProtectionAttempted = false; // 重置，允许再次检查
                         return false; // 继续游戏
@@ -2943,6 +3060,8 @@ function checkFail() {
                 state.playerProfile.loseStreak++;
                 state.playerProfile.winStreak = 0;
                 
+                const { pushTicker } = require('./logic.js');
+                pushTicker(`💀 破产！资产已全部变卖，游戏结束`, 'critical');
                 showMsg(`💀 破产！资产已全部变卖，游戏结束`);
                 return true; // 真的破产了
             } else {
@@ -2966,6 +3085,8 @@ function checkFail() {
             state.playerProfile.loseStreak++;
             state.playerProfile.winStreak = 0;
             
+            const { pushTicker } = require('./logic.js');
+            pushTicker(`💀 破产！资产已全部变卖，游戏结束`, 'critical');
             return true;
         }
     } else {
@@ -4476,6 +4597,170 @@ function calculateBarnMaintenanceCost() {
 }
 
 /**
+ * 🟢 [维护费抵债] 变现仓库资产以支付维护费
+ * @param {number} neededAmount - 需要的金额
+ * @returns {number} 实际获得的金额
+ */
+function liquidateWarehouseForMaintenance(neededAmount) {
+    if (!state.warehouse) return 0;
+    
+    const { earn } = require('./economy.js');
+    let earned = 0;
+    let multiplier = state.market ? state.market.multiplier : 1.0;
+    if (state.eventMarketBoomMultiplier) {
+        multiplier *= state.eventMarketBoomMultiplier;
+    }
+    
+    let totalEggsSold = 0;
+    let totalValue = 0;
+    
+    // 优先卖高价值的（黄金蛋）
+    const eggGoldenCount = state.warehouse.egg_golden || 0;
+    if (eggGoldenCount > 0 && earned < neededAmount) {
+        const pricePerEgg = CONF.PRICE_SWAN_EGG * multiplier;
+        const remainingNeeded = neededAmount - earned;
+        const neededEggs = Math.ceil(remainingNeeded / pricePerEgg);
+        const sellCount = Math.min(eggGoldenCount, neededEggs);
+        
+        if (sellCount > 0) {
+            const value = sellCount * pricePerEgg;
+            state.warehouse.egg_golden = eggGoldenCount - sellCount;
+            earn(value, 'barn_maintenance_liquidation', null, false);
+            earned += value;
+            totalEggsSold += sellCount;
+            totalValue += value;
+        }
+    }
+    
+    // 再卖普通蛋
+    const eggNormalCount = state.warehouse.egg_normal || 0;
+    if (eggNormalCount > 0 && earned < neededAmount) {
+        const pricePerEgg = CONF.PRICE_EGG * multiplier;
+        const remainingNeeded = neededAmount - earned;
+        const neededEggs = Math.ceil(remainingNeeded / pricePerEgg);
+        const sellCount = Math.min(eggNormalCount, neededEggs);
+        
+        if (sellCount > 0) {
+            const value = sellCount * pricePerEgg;
+            state.warehouse.egg_normal = eggNormalCount - sellCount;
+            earn(value, 'barn_maintenance_liquidation', null, false);
+            earned += value;
+            totalEggsSold += sellCount;
+            totalValue += value;
+        }
+    }
+    
+    // 🟢 [优化提示] 统一显示抵债提示
+    if (totalEggsSold > 0) {
+        pushTicker(`⚠️ 余额不足！强制出售仓库 ${totalEggsSold}个蛋抵债 +¥${totalValue.toFixed(2)}`, 'critical');
+    }
+    
+    return earned;
+}
+
+/**
+ * 🟢 [维护费抵债] 卖鸭子以支付维护费（从鸭棚中按价值从低到高卖）
+ * @param {number} neededAmount - 需要的金额
+ * @returns {number} 实际获得的金额
+ */
+function liquidateDucksForMaintenance(neededAmount) {
+    if (!state.ducks || state.ducks.length === 0) return 0;
+    
+    // 找出所有在鸭棚的鸭子，并计算它们的卖价
+    const barnDucksWithPrice = [];
+    for (let i = 0; i < state.ducks.length; i++) {
+        const d = state.ducks[i];
+        if (!d || d.onField !== false) continue; // 只计算不在水面的鸭子
+        
+        // 🟢 [维护费抵债] 跳过管理员，不能卖管理员
+        if (state.barn && state.barn.managerId === d.id) continue;
+        
+        // 检查是否可以卖出（需要满足最小成长要求等）
+        if (!canSellDuck(d, false)) continue;
+        
+        // 计算卖价（使用与 sellDuck 相同的逻辑）
+        let buyPrice = Number(d.buyPrice);
+        if (!Number.isFinite(buyPrice) || buyPrice <= 0) {
+            buyPrice = getDuckPrice(d.duckType || 'normal');
+        }
+        
+        const duckType = d.duckType || d.type || 'normal';
+        const marketNow = getDuckPrice(duckType);
+        const marketBias = (state.market?.trend === 'boom') ? 0.45 : (state.market?.trend === 'slump' ? 0.20 : 0.30);
+        const base = Math.max(0, buyPrice * (1 - marketBias) + marketNow * marketBias);
+        
+        const growth = d.growth !== undefined ? d.growth : (d.age || 0);
+        let multiplier = getGrowthPriceMultiplier(growth);
+        
+        if (growth >= 50 && growth <= 70) {
+            const premiumBonus = (state.meta?.upgrades?.sellPremium || 0) * 0.1;
+            multiplier += premiumBonus;
+        }
+        
+        if (d.type === 'male' && growth >= 50 && growth <= 70) {
+            multiplier += 0.20;
+        }
+        
+        const price = base * multiplier;
+        const SELL_TAX_RATE = 0.05;
+        const tax = Math.ceil(price * SELL_TAX_RATE * 100) / 100;
+        const net = Math.max(0, price - tax); // 实际到手金额
+        
+        barnDucksWithPrice.push({
+            index: i,
+            duck: d,
+            netPrice: net,
+            price: price
+        });
+    }
+    
+    // 按价值从低到高排序（优先卖便宜的）
+    barnDucksWithPrice.sort((a, b) => a.netPrice - b.netPrice);
+    
+    let earned = 0;
+    let soldCount = 0;
+    const ducksToSell = []; // 收集需要卖的鸭子索引（从后往前卖，避免索引变化问题）
+    
+    // 收集需要卖的鸭子（从最便宜的开始）
+    for (let i = 0; i < barnDucksWithPrice.length && earned < neededAmount; i++) {
+        const item = barnDucksWithPrice[i];
+        ducksToSell.push({
+            index: item.index,
+            netPrice: item.netPrice
+        });
+        earned += item.netPrice;
+    }
+    
+    // 从后往前卖（避免索引变化问题）
+    ducksToSell.sort((a, b) => b.index - a.index); // 按索引从大到小排序
+    
+    let actualEarned = 0;
+    for (let i = 0; i < ducksToSell.length; i++) {
+        const item = ducksToSell[i];
+        const duckId = item.index;
+        
+        // 再次检查鸭子是否还存在（可能已经被前面的操作卖掉了）
+        if (duckId >= 0 && duckId < state.ducks.length && state.ducks[duckId]) {
+            const moneyBefore = state.money || 0;
+            if (sellDuck(duckId, false)) {
+                soldCount++;
+                // 计算实际获得的金额（sellDuck 会通过 earn 和 spend 修改 money）
+                const moneyAfter = state.money || 0;
+                // sellDuck 会先 earn(price) 再 spend(tax)，所以实际增加的是 netPrice
+                // 但由于可能有其他因素影响，我们使用估算值
+                actualEarned += item.netPrice;
+            }
+        }
+    }
+    
+    if (soldCount > 0) {
+        pushTicker(`⚠️ 维护费抵债：强制出售 ${soldCount}只鸭子 +¥${actualEarned.toFixed(2)}`, 'critical');
+    }
+    
+    return actualEarned;
+}
+
+/**
  * 🟢 [生命值系统] 鸭棚付费回血循环（建议每秒调用一次）
  * 遍历所有不在水面的鸭子，计算维护费并回血/回蓝
  */
@@ -4503,17 +4788,56 @@ function updateBarnLogic() {
     
     // 尝试扣费
     const { spend } = require('./economy.js');
-    const paymentSuccess = spend(totalCost, 'barn_feed', false);
+    let paymentSuccess = spend(totalCost, 'barn_feed', false);
+    
+    // 🟢 [维护费抵债] 如果余额不足，尝试用仓库资产和鸭子抵债
+    let usedLiquidation = false; // 标记是否使用了抵债
+    if (!paymentSuccess && totalCost > 0) {
+        const currentMoney = state.money || 0;
+        const shortage = totalCost - currentMoney;
+        
+        if (shortage > 0) {
+            // 先尝试用仓库资产抵债
+            const warehouseEarned = liquidateWarehouseForMaintenance(shortage);
+            if (warehouseEarned > 0) {
+                usedLiquidation = true;
+            }
+            
+            // 如果还不够，尝试用鸭子抵债
+            if (state.money < totalCost) {
+                const remainingShortage = totalCost - state.money;
+                const duckEarned = liquidateDucksForMaintenance(remainingShortage);
+                if (duckEarned > 0) {
+                    usedLiquidation = true;
+                }
+                
+                // 如果还是不够，显示警告
+                if (state.money < totalCost) {
+                    const finalShortage = totalCost - state.money;
+                    pushTicker(`⚠️ 维护费不足：还缺 ¥${finalShortage.toFixed(2)}，鸭子将饿病`, 'critical');
+                }
+            }
+            
+            // 再次尝试扣费（可能已经通过抵债凑够了）
+            paymentSuccess = spend(totalCost, 'barn_feed', false);
+        }
+    }
     
     // 🎨 [深度UI优化] 触发情报提示
     if (totalCost > 0.1) {
-        pushTicker(`🏠 鸭棚维护费 -¥${totalCost.toFixed(1)}`, 'money');
+        // 🟢 [优化提示] 如果使用了抵债，在维护费提示中说明
+        if (usedLiquidation) {
+            pushTicker(`🏠 鸭棚维护费 -¥${totalCost.toFixed(1)} (已用资产抵债)`, 'money');
+        } else {
+            pushTicker(`🏠 鸭棚维护费 -¥${totalCost.toFixed(1)}`, 'money');
+        }
     }
     
     if (paymentSuccess) {
         // 扣费成功：所有鸭棚鸭子回血回蓝
         for (let i = 0; i < barnDucks.length; i++) {
             const d = barnDucks[i];
+            if (!d) continue; // 可能已经被卖掉了
             d.energy = Math.min(100, d.energy + 5);
             // 初始化 hp 和 maxHp（向后兼容）
             if (d.hp === undefined) d.hp = 100;
@@ -4528,6 +4852,7 @@ function updateBarnLogic() {
         // 扣费失败（没钱买饲料）：鸭棚鸭子也会饿病
         for (let i = 0; i < barnDucks.length; i++) {
             const d = barnDucks[i];
+            if (!d) continue; // 可能已经被卖掉了
             d.energy = Math.max(0, d.energy - 2);
             // 初始化 hp（向后兼容）
             if (d.hp === undefined) d.hp = 100;
@@ -4543,6 +4868,103 @@ function updateBarnLogic() {
             // 限制 HP 范围
             d.hp = Math.max(0, Math.min(d.maxHp, d.hp));
         }
+    }
+}
+
+/**
+ * 🏠 [鸭棚管理员] 更新管理员自动化系统
+ * 在主循环中每隔 60 帧 (1秒) 调用一次
+ */
+function updateBarnManager() {
+    // 初始化barn对象（向后兼容）
+    if (!state.barn) {
+        state.barn = {
+            managerId: null,
+            isAutoSwapOn: false
+        };
+    }
+    
+    const managerId = state.barn.managerId;
+    const isAutoSwapOn = state.barn.isAutoSwapOn;
+    
+    // 1. 验证管理员：检查管理员是否还在鸭棚内
+    if (managerId !== null) {
+        // 查找管理员鸭子
+        let managerDuck = null;
+        for (let i = 0; i < state.ducks.length; i++) {
+            const d = state.ducks[i];
+            if (d && d.id === managerId) {
+                managerDuck = d;
+                break;
+            }
+        }
+        
+        // 检查管理员是否还在鸭棚内
+        if (!managerDuck || managerDuck.onField !== false) {
+            // 管理员不在鸭棚，重置
+            state.barn.managerId = null;
+            state.barn.isAutoSwapOn = false;
+            console.log('[管理员系统] 管理员已离开鸭棚，自动关闭系统');
+            return;
+        }
+    }
+    
+    // 2. 执行轮换（仅当有管理员且自动化开启时）
+    if (managerId === null || !isAutoSwapOn) {
+        return; // 没有管理员或自动化未开启，不执行
+    }
+    
+    const LOW_ENERGY = CONF.AUTO_SWAP_LOW_ENERGY || 20;
+    const HIGH_ENERGY = CONF.AUTO_SWAP_HIGH_ENERGY || 95;
+    const maxActiveDucks = getMaxActiveDucks();
+    
+    let swapped = false;
+    
+    // 召回：遍历场上鸭子，如果energy < LOW_ENERGY，召回
+    for (let i = 0; i < state.ducks.length; i++) {
+        const d = state.ducks[i];
+        if (!d || d.onField !== true) continue;
+        
+        // 确保energy是数字
+        const energy = Number(d.energy) || 0;
+        if (energy < LOW_ENERGY) {
+            if (moveDuckToBarn(i)) {
+                swapped = true;
+            }
+        }
+    }
+    
+    // 出战：遍历鸭棚鸭子，找到energy > HIGH_ENERGY且不是管理员的鸭子，出战
+    const fieldDuckCount = state.ducks.filter(d => d && d.onField === true).length;
+    if (fieldDuckCount < maxActiveDucks) {
+        for (let i = 0; i < state.ducks.length; i++) {
+            const d = state.ducks[i];
+            if (!d || d.onField !== false) continue;
+            
+            // 跳过管理员
+            if (d.id === managerId) continue;
+            
+            // 确保energy是数字
+            const energy = Number(d.energy) || 0;
+            if (energy > HIGH_ENERGY) {
+                if (moveDuckToField(i)) {
+                    swapped = true;
+                    // 检查是否达到上限
+                    const newFieldCount = state.ducks.filter(d => d && d.onField === true).length;
+                    if (newFieldCount >= maxActiveDucks) {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    
+    // 3. 视觉反馈：每次发生自动轮换时，在鸭棚位置生成浮动文字
+    if (swapped) {
+        const { spawnFloatText } = require('./model.js');
+        // 在屏幕右下角（鸭棚按钮位置）显示
+        const { screenWidth, screenHeight } = require('./env.js');
+        spawnFloatText("🔄 轮班", screenWidth - 100, screenHeight - 100, 18, '#FFD700');
     }
 }
 
@@ -4701,11 +5123,22 @@ function deployHealthyDucks() {
     let count = 0;
     const needDeploy = maxActive - currentOnField;
     
+    // 🟢 [修复] 降低能量要求，从 90 改为 50，让更多鸭子可以出战
+    // 同时确保鸭子健康（不生病，血量正常）
     for (let i = 0; i < state.ducks.length && count < needDeploy; i++) {
         const d = state.ducks[i];
-        if (d && !d.onField && d.energy >= 90 && !d.isSick) {
-            d.onField = true;
-            count++;
+        if (!d || d.onField) continue; // 跳过已在场上的鸭子
+        
+        // 确保能量和血量已初始化
+        const energy = Number(d.energy) || 0;
+        const hp = Number(d.hp) || 100;
+        const maxHp = Number(d.maxHp) || 100;
+        
+        // 能量 >= 50 且健康（不生病，血量正常）的鸭子可以出战
+        if (energy >= 50 && !d.isSick && hp >= maxHp * 0.8) {
+            if (moveDuckToField(i)) {
+                count++;
+            }
         }
     }
     
@@ -6292,7 +6725,9 @@ module.exports = {
     // 🟢 [批次E] 鸭棚扩建
     getBarnUpgradeInfo, upgradeBarn,
     // 🟢 [生命值系统] 鸭棚后勤与医生逻辑
-    updateBarnLogic, updateMedicLogic, calculateBarnMaintenanceCost,
+    updateBarnLogic, updateBarnManager, updateMedicLogic, calculateBarnMaintenanceCost,
+    // 🟢 [维护费抵债] 抵债函数
+    liquidateWarehouseForMaintenance, liquidateDucksForMaintenance,
     // 🟢 [鸭棚容量限制] 容量计算函数
     getBarnCapacity, getBarnDuckCount,
     // 🟢 [一键管理] 鸭子管理函数
@@ -6311,6 +6746,8 @@ module.exports = {
     gotoNextLevel,
     // 🟢 [任务⑨] 统一过关判定和处理
     checkWin,
+    // 📱 [智能急单系统] 检查并触发急单
+    checkFlashOrderTrigger,
     onLevelWin,
     // 🟢 [修复套利] 统一失败入口
     checkFail,

@@ -79,6 +79,8 @@ let state = {
     // 🟢 [指令9.3] 订单系统
     orders: [], // 当前订单列表
     selectedBagId: null,
+    // 📱 [智能急单系统] 本局是否已触发急单
+    hasTriggeredFlashOrder: false,
     // 🟢 [弹窗系统重构] Modal Manager
     modal: { type: null, payload: {} },
     // 🟢 [Screen Router] 屏幕路由
@@ -146,6 +148,9 @@ let state = {
         startTime: 0,          // 关卡开始时间（帧数）
         startMoney: 0          // 关卡开始时的金币
     },
+    // 🌸 [生态共鸣] 生态共鸣系统状态
+    harmonyTimer: 0,           // 保持完美生态的帧数
+    isHarmonyActive: false,    // 是否处于共鸣状态（有金荷花存在时）
     maxMoney: 0, tutorialStep: 0, avatarUrl: null,
     btnScales: { buy_duck: 1, buy_more: 1 },
     levelStartFrame: 0,
@@ -166,6 +171,11 @@ let state = {
     barnOverflowFineMul: 1.0,
     barnPollutionPenaltyMul: 1.0,
     lastRescueTime: 0,
+    // 🏠 [鸭棚管理员] 管理员系统状态
+    barn: {
+        managerId: null,      // 当前担任管理员的鸭子ID (必须在 barnDuckIds 中)
+        isAutoSwapOn: false   // 自动化开关状态
+    },
     // 🟢 [新增] 动态行情系统
     market: {
         trend: 'normal',      // 'slump' | 'normal' | 'boom'
@@ -963,7 +973,28 @@ class Plant {
         ctx.globalAlpha = alpha;
         s = s * scale;
         
-        if (this.isLotus && s > 5) {
+        // 🌸 [生态共鸣] 绘制金荷花
+        if (this.type === 'lotus_harmony' && s > 5) {
+            // 金色发光效果
+            const t = (state.frameCount || 0) * 0.1;
+            const glowIntensity = 0.4 + 0.2 * Math.sin(t);
+            let gradient = ctx.createRadialGradient(0, 0, s/4, 0, 0, s * 1.5);
+            gradient.addColorStop(0, `rgba(255, 215, 0, ${glowIntensity})`);
+            gradient.addColorStop(0.5, 'rgba(255, 215, 0, 0.2)');
+            gradient.addColorStop(1, 'transparent');
+            ctx.fillStyle = gradient;
+            ctx.beginPath(); ctx.arc(0, 0, s * 1.5, 0, 6.28); ctx.fill();
+            
+            // 使用icon_lotus_4.png绘制
+            if (IMG.lotus_4 && IMG.lotus_4.complete) {
+                drawSafe(IMG.lotus_4, -s/2, -s/2, s, s);
+            } else {
+                // 后备：金色圆形
+                ctx.fillStyle = '#FFD700';
+                ctx.beginPath(); ctx.arc(0, 0, s/2, 0, 6.28); ctx.fill();
+            }
+        }
+        else if (this.isLotus && s > 5) {
             // 根据阶段选择图标（不加顶部标记）
             let stageImg;
             if (this.lotusStage === 4) {
@@ -1255,7 +1286,18 @@ class Duck {
                         spawnFloatText("🤢被传染", other.x, other.y - 30, 18, '#4CAF50');
                         // 🎨 [深度UI优化] 触发传染情报
                         const { pushTicker } = require('./logic.js');
-                        const duckName = other.type === 'goose' ? '天鹅' : (other.duckType || '鸭子');
+                        // 🟢 [修复] 使用中文名：优先使用 duckName，否则从配置中获取
+                        const { CONF } = require('./config.js');
+                        let duckName = '鸭子';
+                        if (other.type === 'goose') {
+                            duckName = '天鹅';
+                        } else if (other.duckName) {
+                            duckName = other.duckName;
+                        } else if (other.duckType && CONF.DUCK_TYPES && CONF.DUCK_TYPES[other.duckType]) {
+                            duckName = CONF.DUCK_TYPES[other.duckType].name || other.duckType;
+                        } else if (other.duckType) {
+                            duckName = other.duckType;
+                        }
                         pushTicker(`🚑 ${duckName} 被传染生病！`, 'critical');
                         
                         // 视觉反馈：散发毒气粒子
@@ -1288,6 +1330,16 @@ class Duck {
 
         // 🟢 Level 1 新手优化：鸭子成长加速
         this.age += (CONF.DUCK_GROWTH_SPEED || 1);
+        
+        // 🌸 [生态共鸣] 更新blessed状态计时器
+        if (this.blessed && this.blessedTimer !== undefined) {
+            this.blessedTimer--;
+            if (this.blessedTimer <= 0) {
+                this.blessed = false;
+                this.blessedTimer = 0;
+            }
+        }
+        
         let cost = CONF.DUCK_HUNGER_SPEED;
         if (state.isNight) {
             if (this.isPanicked) {
@@ -1329,7 +1381,18 @@ class Duck {
                     spawnFloatText("🤢病了", this.x, this.y - 30, 20, '#F44336');
                     // 🎨 [深度UI优化] 触发生病情报
                     const { pushTicker } = require('./logic.js');
-                    const duckName = this.type === 'goose' ? '天鹅' : (this.duckType || '鸭子');
+                    // 🟢 [修复] 使用中文名：优先使用 duckName，否则从配置中获取
+                    const { CONF } = require('./config.js');
+                    let duckName = '鸭子';
+                    if (this.type === 'goose') {
+                        duckName = '天鹅';
+                    } else if (this.duckName) {
+                        duckName = this.duckName;
+                    } else if (this.duckType && CONF.DUCK_TYPES && CONF.DUCK_TYPES[this.duckType]) {
+                        duckName = CONF.DUCK_TYPES[this.duckType].name || this.duckType;
+                    } else if (this.duckType) {
+                        duckName = this.duckType;
+                    }
                     pushTicker(`🚑 ${duckName} 病倒了！急需治疗！`, 'critical');
                     // 生病后能量强制为0
                     this.energy = 0;
@@ -1355,8 +1418,18 @@ class Duck {
                 const duckIndex = state.ducks.indexOf(this);
                 if (duckIndex >= 0) {
                     const { pushTicker } = require('./logic.js');
-                    const { spawnFloatText } = require('./utils.js');
-                    const duckName = this.type === 'goose' ? '天鹅' : (this.duckType || '鸭子');
+                    const { CONF } = require('./config.js');
+                    // 🟢 [修复] 使用中文名：优先使用 duckName，否则从配置中获取
+                    let duckName = '鸭子';
+                    if (this.type === 'goose') {
+                        duckName = '天鹅';
+                    } else if (this.duckName) {
+                        duckName = this.duckName;
+                    } else if (this.duckType && CONF.DUCK_TYPES && CONF.DUCK_TYPES[this.duckType]) {
+                        duckName = CONF.DUCK_TYPES[this.duckType].name || this.duckType;
+                    } else if (this.duckType) {
+                        duckName = this.duckType;
+                    }
                     pushTicker(`🕊️ 一只 ${duckName} 失望地飞走了...`, 'critical');
                     spawnFloatText("飞走了...", this.x, this.y - 40, 20, '#FF6B6B');
                     // 生成飞走特效
@@ -1364,7 +1437,7 @@ class Duck {
                         const angle = (Math.PI * 2 * i) / 8;
                         const offsetX = Math.cos(angle) * 20;
                         const offsetY = Math.sin(angle) * 20;
-                        const { spawnParticle } = require('./effects.js');
+                        // 🟢 [修复] 直接使用本地的 spawnParticle，不需要从 effects.js 导入
                         spawnParticle(this.x + offsetX, this.y + offsetY, '#FFD54F');
                     }
                     // 永久移除
@@ -1388,7 +1461,8 @@ class Duck {
         // 🟢 [饥饿扣费] 移除能量阈值限制，饥饿不影响产蛋效率
         // 原逻辑：energy > 20 才产蛋，现在移除这个限制
         // 🟢 [水质恶化停产] 必须未灭绝 且 水质未严重污染（isFlooded 即密度 > 100%）才产蛋
-        if (!isExtinct && !isFlooded) {
+        // 🟢 [保命机制] 保命模式下停止产蛋
+        if (!isExtinct && !isFlooded && !state.isEmergencyFeedMode) {
             // 🌿 [生态平衡系统] 获取当前生态密度
             const totalPlants = state.plants.length + (state.overflowPlants || 0);
             const density = totalPlants / (state.levelDuckweedCap || 200);
@@ -1400,7 +1474,6 @@ class Duck {
             if (!shouldLayEgg) {
                 // 视觉反馈：头顶偶尔冒个问号或感叹号
                 if (this.age % 120 === 0) {
-                    const { spawnFloatText } = require('./utils.js');
                     spawnFloatText("🌿?", this.x, this.y - 40, 16, '#FFA000');
                 }
             } else {
@@ -1610,11 +1683,14 @@ class Duck {
                 state.env || { timeOfDay: 'day', weather: 'normal', water: 'normal', intensity: 1.0 },
                 this
             );
-            let actualSuctionSpeed = baseSuctionSpeed * typeSpeedMul * effective.eatSpeed;
+            // 🌸 [生态共鸣] blessed状态时eatSpeed翻倍
+            let blessedMul = (this.blessed && this.blessedTimer > 0) ? 2.0 : 1.0;
+            let actualSuctionSpeed = baseSuctionSpeed * typeSpeedMul * effective.eatSpeed * blessedMul;
             let suctionRange = 30; 
             let eatRange = 30; 
             state.plants.forEach(p => {
-                if (p.isDead || p.isLotus) return; 
+                // 🌸 [生态共鸣] 金荷花可以被怪鸭吃（但这里只处理普通浮萍）
+                if (p.isDead || p.isLotus || p.type === 'lotus_harmony') return; 
                 let dist = Math.hypot(p.x - this.x, p.y - this.y);
                 if (dist < suctionRange) {
                     let angle = Math.atan2(this.y - p.y, this.x - p.x);
@@ -1627,6 +1703,9 @@ class Duck {
             });
         }
         const isEdible = (p) => {
+            // 🌸 [生态共鸣] 金荷花：所有鸭子都可以吃
+            if (p.type === 'lotus_harmony') return true;
+            
             // 🌸 鸭子可以吃：普通浮萍 + 荷叶(stage 1)
             if (this.diet === 'plant') {
                 if (!p.isLotus) return true;  // 普通浮萍
@@ -2207,7 +2286,6 @@ class Duck {
         // 🛑 [贫瘠惩罚] 营养不良：贫瘠状态下恢复减半
         if (state.ecoStatus === 'scarcity') {
             this.energy = Math.min(100, this.energy + 50); // 正常是100，贫瘠时只恢复50
-            const { spawnFloatText } = require('./utils.js');
             spawnFloatText("吃不饱...", this.x, this.y - 30, 16, '#FFA000');
         } else {
             this.energy = 100;
@@ -2233,8 +2311,30 @@ class Duck {
             else this.ageStage = 'old';
         }
 
+        // 🌸 [生态共鸣] 金荷花奖励处理
+        if (plant.type === 'lotus_harmony') {
+            const { earn } = require('./economy.js');
+            
+            // 产出奖励：直接获得钻石
+            earn(CONF.PRICE_DIAMOND, 'harmony_lotus', { x: plant.x, y: plant.y }, true);
+            spawnFloatText("💎 +50", this.x, this.y - 30, 24, '#FFD700');
+            
+            // 添加库存（如果需要）
+            if (!state.warehouse.diamond) state.warehouse.diamond = 0;
+            state.warehouse.diamond++;
+            
+            // 赋予Buff：blessed状态，持续30秒（1800帧），eatSpeed翻倍
+            this.blessed = true;
+            this.blessedTimer = 1800; // 30秒 = 1800帧
+            
+            // 重置状态：吃掉后重置harmonyTimer，准备下一次循环
+            state.harmonyTimer = 0;
+            state.isHarmonyActive = false;
+            
+            vibrate('medium');
+        }
         // 荷花奖励（天鹅吃开花才获得钻石资格）
-        if (this.diet === 'lotus' && plant.isLotus) {
+        else if (this.diet === 'lotus' && plant.isLotus) {
             if (plant.lotusStage === 4) {
                 this.lotusEaten++;
                 spawnFloatText("💎", this.x, this.y - 30, 28, '#E91E63');
