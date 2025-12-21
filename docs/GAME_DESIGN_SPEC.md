@@ -293,10 +293,10 @@ selectedLevel = LEVELS_FRESH[randomIndex];
 | 鸭子类型 | 解锁 | 价格 | 吃速 | 收入 | 成本 | 成长 | 性格 | 社交 | 特殊能力 |
 |---------|------|------|------|------|------|------|------|------|---------|
 | normal | Lv1 | 5 | 1.0 | 1.0 | 1.0 | 1.0 | balanced | cooperative | 基准类型 |
-| cleaner | Lv2 | 7 | 2.5 | 1.0 | 1.0 | 1.8 | active | cooperative | 吃速快 |
+| cleaner | Lv2 | 12 | 2.5 | 1.0 | 1.0 | 1.8 | active | cooperative | 磁铁吸附（160像素范围） |
 | golden | Lv3 | 12 | 1.0 | 2.0 | 1.2 | 1.5 | greedy | competitive | 高收益 |
 | cold_resistant | Lv4 | 10 | 1.3 | 1.3 | 0.8 | 1.2 | resilient | cooperative | 耐寒 |
-| diet | Lv5 | 6.5 | 0.6 | 1.0 | 0.1 | 1.2 | lazy | neutral | 低成本 |
+| diet | Lv4 | 6.5 | 0.6 | 1.0 | 0.1 | 1.2 | lazy | neutral | 极低维护成本（10%） |
 | night | Lv6 | 8.5 | 2.5 | 1.3 | 1.0 | 2.0 | active | neutral | 夜间加成 |
 | saver | Lv7 | 7.5 | 0.95 | 1.1 | 0.85 | 0.9 | balanced | neutral | 省维护 |
 | filter | Lv8 | 9 | 3.0 | 1.0 | 0.9 | 1.8 | active | cooperative | 净化 |
