@@ -33,10 +33,13 @@ const scale = screenWidth / LOGIC_WIDTH;
 function rand(min, max) { return min + Math.random() * (max - min); }
 
 function getPondBackgroundImage() {
-    const env = state.env || {};
-    const bg = getPondBg(env);
-    // 🟢 重要：不要回退到 IMG.bg（当前项目里 images/bg.jpg 缺失，会导致图片处于 broken state，drawImage 直接崩溃 -> 黑屏）
-    return bg || ((IMG.bg_lobby && IMG.bg_lobby.complete) ? IMG.bg_lobby : null);
+    // 🟢 [修复] 大厅固定使用正常鱼塘背景，不受关卡环境变化影响
+    // 直接返回正常状态的背景，不读取 state.env
+    if (IMG.pond_normal && IMG.pond_normal.complete) {
+        return IMG.pond_normal;
+    }
+    // 回退到 bg_lobby
+    return (IMG.bg_lobby && IMG.bg_lobby.complete) ? IMG.bg_lobby : null;
 }
 
 function ensureLobbyScene() {
@@ -740,12 +743,25 @@ function drawModals() {
             }
             break;
         case 'warehouse':
-        case 'settings':
-            // 这些弹窗复用游戏内弹窗绘制（render.js）
+            // ✅ [使用新版本] 使用重写后的 warehouse_modal.js 版本
             try {
-                const { drawWarehousePopup, drawPause } = require('../render.js');
-                if (modal.type === 'warehouse') drawWarehousePopup();
-                else if (modal.type === 'settings') drawPause(); // settings 复用暂停面板
+                const { drawWarehouseModal } = require('../ui/warehouse_modal.js');
+                drawWarehouseModal();
+            } catch (e) {
+                console.error('[lobby] drawWarehouseModal error:', e);
+                // 回退到旧版本
+                try {
+                    const { drawWarehousePopup } = require('../render.js');
+                    drawWarehousePopup();
+                } catch (e2) {
+                    // ignore
+                }
+            }
+            break;
+        case 'settings':
+            try {
+                const { drawSettingsModal } = require('../ui/settings_modal.js');
+                drawSettingsModal();
             } catch (e) {
                 // ignore
             }

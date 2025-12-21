@@ -210,12 +210,14 @@ IMG.duckSprites = {};
 const duckSpriteMap = {
     // 🟢 normal 使用独立的 normal 素材
     normal: 'images/duck/duckduck_normal.png',
-    cleaner: 'images/duck/duckduck_Cleaner.png',
+    cleaner: 'images/duck/duckduck_Cleaner.png',  // 🟢 磁铁鸭（复用清洁鸭图片）
     golden: 'images/duck/duckduck_Golden.png',
     cold_resistant: 'images/duck/duckduck_Cold.png',
     night: 'images/duck/duckduck_Night.png',
-    saver: 'images/duck/duckduck_Saver.png',
-    filter: 'images/duck/duckduck_Filter.png',
+    diet: 'images/duck/duckduck_diet.png',
+    lantern: 'images/duck/duckduck_lantern.png',  // 🟢 灯笼鸭
+    alchemist: 'images/duck/duckduck_alchemist.png',  // 🟢 炼金鸭
+    medic: 'images/duck/duckduck_medic.png',  // 🟢 医生鸭
     breeder: 'images/duck/duckduck_Breeder.png',
     gambler: 'images/duck/duckduck_Gambler.png',
     elder: 'images/duck/duckduck_Elder.png'
@@ -344,7 +346,64 @@ initItemIcons(IMG);
  * @returns {Image} 背景图片对象
  */
 function getPondBackgroundImage(env = {}) {
-    // 优先检查 pondState（新系统）
+    // 🟢 [调试] 输出传入的环境参数
+    if (!env._debugLogged) {
+        console.log(`[getPondBackgroundImage] env.pondBackground = "${env.pondBackground}"`, env);
+        console.log(`[getPondBackgroundImage] 可用的背景类型:`, Object.keys(IMG.pond_cloud));
+        env._debugLogged = true;
+    }
+    
+    // 🟢 [背景系统] 优先使用独立配置的 pondBackground
+    if (env.pondBackground && env.pondBackground !== 'normal') {
+        // 🟢 [修复] 检查图片对象是否存在
+        const cloudImg = IMG.pond_cloud[env.pondBackground];
+        if (!cloudImg) {
+            // 🟢 [调试] 如果图片对象不存在，输出详细信息
+            const errorKey = `bg_missing_${env.pondBackground}`;
+            const globalStore = typeof global !== 'undefined' ? global : (typeof window !== 'undefined' ? window : {});
+            if (!globalStore[errorKey]) {
+                console.warn(`[背景] ❌ 背景类型 "${env.pondBackground}" 的图片对象不存在`);
+                console.warn(`[背景] 可用的背景类型:`, Object.keys(IMG.pond_cloud));
+                console.warn(`[背景] env对象:`, env);
+                globalStore[errorKey] = true;
+            }
+        } else {
+            // 🟢 [修复] 即使图片未完全加载，也尝试使用（避免回退到normal）
+            // 如果图片加载失败，会在 onerror 中记录，但这里先尝试使用
+            if (cloudImg.complete) {
+                if (!cloudImg._logged) {
+                    console.log(`[背景] ✅ 使用独立配置背景: ${env.pondBackground} (已加载完成)`);
+                    cloudImg._logged = true;
+                }
+                return cloudImg;
+            } else if (cloudImg.src && cloudImg.naturalWidth > 0) {
+                // 图片已开始加载且有尺寸
+                if (!cloudImg._logged) {
+                    console.log(`[背景] ⚠️ 使用未完全加载的背景: ${env.pondBackground} (尺寸: ${cloudImg.naturalWidth}x${cloudImg.naturalHeight})`);
+                    cloudImg._logged = true;
+                }
+                return cloudImg;
+            } else if (cloudImg.src) {
+                // 🟢 [修复] 图片对象存在且有src，即使还没开始加载，也返回它
+                // 这样浏览器会继续加载，下次调用时可能已经加载完成
+                if (!cloudImg._waiting) {
+                    console.log(`[背景] ⏳ 背景图片 ${env.pondBackground} 正在加载中 (src: ${cloudImg.src})，等待...`);
+                    cloudImg._waiting = true;
+                }
+                // 🟢 [修复] 即使图片未加载完成，也返回它（让浏览器继续加载）
+                // 这样下次调用时可能已经加载完成
+                return cloudImg;
+            } else {
+                // 图片对象存在但没有src，可能是初始化问题
+                if (!cloudImg._errorLogged) {
+                    console.warn(`[背景] ⚠️ 背景图片 ${env.pondBackground} 对象存在但没有src`);
+                    cloudImg._errorLogged = true;
+                }
+            }
+        }
+    }
+    
+    // 兼容旧系统：优先检查 pondState（新系统）
     if (env.pondState && env.pondState !== 'normal') {
         const cloudImg = IMG.pond_cloud[env.pondState];
         if (cloudImg && cloudImg.complete) return cloudImg;
@@ -356,7 +415,7 @@ function getPondBackgroundImage(env = {}) {
         if (cloudImg && cloudImg.complete) return cloudImg;
     }
     
-    // 🟢 [气候系统] 统一处理所有气候类型
+    // 🟢 [气候系统] 向后兼容：从 weather 推导背景
     // 气候类型映射：cold -> frozen, 其他直接使用
     const climateMap = {
         'cold': 'frozen',  // cold 气候使用 frozen 背景
@@ -369,7 +428,7 @@ function getPondBackgroundImage(env = {}) {
         'polluted': 'polluted'
     };
     
-    // 检查 weather 字段
+    // 检查 weather 字段（向后兼容）
     if (env.weather && env.weather !== 'normal') {
         const climateKey = climateMap[env.weather] || env.weather;
         const cloudImg = IMG.pond_cloud[climateKey];
@@ -378,7 +437,7 @@ function getPondBackgroundImage(env = {}) {
             if (cloudImg.complete) {
                 // 只在第一次使用时输出日志，避免每帧都输出
                 if (!cloudImg._logged) {
-                    console.log(`[背景] ✅ 使用气候背景: ${env.weather} -> ${climateKey}`);
+                    console.log(`[背景] ✅ 使用气候背景（向后兼容）: ${env.weather} -> ${climateKey}`);
                     cloudImg._logged = true;
                 }
                 return cloudImg;

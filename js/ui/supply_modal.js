@@ -1,19 +1,22 @@
 /**
  * 📦 补给系统弹窗
  * 🟢 [需求6] 统一商店/背包/装备为 SupplyModal，3个Tab
+ * 🎨 使用新的 Modal 组件系统重构
  */
 const { screenWidth, screenHeight, ctx } = require('../env.js');
 const { state } = require('../model.js');
 const { IMG } = require('../resources.js');
 const { drawText, drawSafe } = require('../utils.js');
-const { drawButton } = require('../ui_primitives.js');
 const { drawPrettyButton } = require('../render.js');
 const { UI_COLORS, UI_FONTS } = require('../ui_theme.js');
-const { drawModalPanel } = require('./modal_panel.js');
+const { drawModal } = require('../../components/components/Modal.js');
+const { drawTabs } = require('../../components/components/Tabs.js');
+const { drawButton } = require('../../components/components/Button.js');
 const { getItemConfig, getAllItems, getItemsByType } = require('../config_items.js');
 const { useItem, saveGame } = require('../logic.js');
 const { AUDIO } = require('../resources.js');
 const { showMsg } = require('../model.js');
+const CONFIG = require('./supply_modal_config.js');
 
 /**
  * 绘制补给系统弹窗
@@ -22,75 +25,79 @@ function drawSupplyModal() {
     const modal = state.modal;
     if (!modal || modal.type !== 'supply') return;
     
-    const modalW = screenWidth * 0.9;
-    const modalH = screenHeight * 0.75;
-    const modalX = (screenWidth - modalW) / 2;
-    const modalY = (screenHeight - modalH) / 2;
-    
     // 当前Tab（从 payload 或 state 读取）
     const currentTab = modal.payload?.tab || state.supplyTab || 'shop';
     
-    // 绘制通用面板
-    const { content, buttons } = drawModalPanel(
-        { x: modalX, y: modalY, w: modalW, h: modalH },
-        null,
-        {
-            showClose: true,
-            showMask: true,
-            modalId: 'supply'
-        }
-    );
-    
-    // Tab 按钮（在内容区域上方）
-    // 🟢 [修复遮挡] 关闭按钮高度34px，位置y+10到y+44，Tab应该在y+50之后
-    const tabY = modalY + 50; // 确保不遮挡关闭按钮（关闭按钮在y+10到y+44）
-    const tabH = 36;
-    const tabW = (content.w - 40) / 3;
-    const tabX0 = content.x;
-    const tabs = [
-        { id: 'shop', title: '商店' },
-        { id: 'bag', title: '背包' },
-        { id: 'gear', title: '装备' }
-    ];
-    const tabRects = [];
-    
-    tabs.forEach((tab, idx) => {
-        const tabX = tabX0 + idx * (tabW + 10);
-        const isActive = currentTab === tab.id;
-        
-        drawPrettyButton({
-            x: tabX,
-            y: tabY,
-            w: tabW,
-            h: tabH,
-            text: tab.title,
-            colorType: isActive ? 'green' : 'gray',
-            r: 18,
-            scale: (state.btnScales && state.btnScales[`tab_${tab.id}`]) || 1
-        });
-        tabRects.push({ id: tab.id, x: tabX, y: tabY, w: tabW, h: tabH });
+    // 使用新的 Modal 组件
+    const modalInfo = drawModal({
+        id: 'supply',
+        title: '补给商店',  // 添加标题
+        width: screenWidth * CONFIG.modal.width,
+        height: screenHeight * CONFIG.modal.height,
+        minMarginX: screenWidth * CONFIG.modal.minMarginX,
+        minMarginY: screenWidth * CONFIG.modal.minMarginY,
+        showClose: true,
+        showMask: true,
+        animationProgress: 1,
+        theme: 'blue', // 使用蓝色主题，与编辑器预览一致
+        renderContent: (contentRect) => {
+            // Tab 按钮（在内容区域上方）
+            const tabY = contentRect.y + screenWidth * CONFIG.tabs.padding;
+            const tabH = screenWidth * CONFIG.tabs.height;
+            const tabW = contentRect.w;
+            const tabs = [
+                { label: '商店', value: 'shop' },
+                { label: '背包', value: 'bag' },
+                { label: '装备', value: 'gear' }
+            ];
+            
+            // 使用新的 Tabs 组件
+            const tabsResult = drawTabs({
+                x: contentRect.x,
+                y: tabY,
+                w: tabW,
+                h: tabH,
+                tabs: tabs,
+                activeTab: currentTab,
+                variant: 'pills',
+                fontSize: screenWidth * CONFIG.tabs.fontSize,
+                gap: screenWidth * CONFIG.tabs.gap
+            });
+            
+            // 存储 Tab 点击区域
+            state._supplyTabRects = tabsResult.tabRects.map(({ tab, rect }) => ({
+                id: tab.value,
+                x: rect.x,
+                y: rect.y,
+                w: rect.w,
+                h: rect.h
+            }));
+            
+            // 内容区域（Tab 下方）
+            const listY = tabY + tabH + screenWidth * CONFIG.tabs.gap;
+            const listW = contentRect.w;
+            const rowH = screenWidth * CONFIG.item.rowHeight;
+            
+            switch (currentTab) {
+                case 'shop':
+                    drawShopTab(contentRect, listY, listW, rowH);
+                    break;
+                case 'bag':
+                    drawBagTab(contentRect, listY, listW, rowH);
+                    break;
+                case 'gear':
+                    drawGearTab(contentRect, listY, listW, rowH);
+                    break;
+            }
+        },
+        buttons: []
     });
     
-    // 内容区域（Tab 下方）
-    state._supplyTabRects = tabRects;
-    const listY = tabY + tabH + 16;
-    const listW = content.w;
-    const rowH = 56;
-    
-    switch (currentTab) {
-        case 'shop':
-            drawShopTab(content, listY, listW, rowH);
-            break;
-        case 'bag':
-            drawBagTab(content, listY, listW, rowH);
-            break;
-        case 'gear':
-            drawGearTab(content, listY, listW, rowH);
-            break;
-    }
+    // 存储模态框信息用于点击检测
+    state._supplyModalInfo = modalInfo;
 }
 
-const SHOP_PAGE_SIZE = 5;
+const SHOP_PAGE_SIZE = 4; // 2x2网格，每页4个商品
 const NOTICE_DURATION = 180;
 
 function setSupplyNotice(text, type = 'info') {
@@ -102,73 +109,147 @@ function setSupplyNotice(text, type = 'info') {
 }
 
 /**
- * 绘制商店Tab
+ * 绘制商店Tab（2x2网格布局）
  */
 function drawShopTab(content, listY, listW, rowH) {
     const allItems = getAllItems().filter(item => item.showInShop !== false);
     const currentLevel = (state.levelIndex ?? 0) + 1;
-    const pageCount = Math.max(1, Math.ceil(allItems.length / SHOP_PAGE_SIZE));
+    const GRID_COLUMNS = 2;
+    const GRID_ROWS = 2;
+    const ITEMS_PER_PAGE = GRID_COLUMNS * GRID_ROWS;
+    const pageCount = Math.max(1, Math.ceil(allItems.length / ITEMS_PER_PAGE));
     let currentPage = state.supplyShopPage || 0;
     if (currentPage >= pageCount) currentPage = pageCount - 1;
     if (currentPage < 0) currentPage = 0;
     state.supplyShopPage = currentPage;
 
-    const startIdx = currentPage * SHOP_PAGE_SIZE;
-    const visibleItems = allItems.slice(startIdx, startIdx + SHOP_PAGE_SIZE);
-    const shopRowH = 70;
-    let y = listY;
-    visibleItems.forEach(item => {
+    const startIdx = currentPage * ITEMS_PER_PAGE;
+    const visibleItems = allItems.slice(startIdx, startIdx + ITEMS_PER_PAGE);
+    
+    // 网格布局参数
+    const cardGap = screenWidth * (CONFIG.item.gap || 0.0267);
+    const cardW = (listW - cardGap) / GRID_COLUMNS;
+    const cardH = screenWidth * (CONFIG.item.cardHeight || 0.3733);
+    const cardRadius = screenWidth * (CONFIG.item.cardRadius || 0.0267);
+    
+    visibleItems.forEach((item, index) => {
         const locked = currentLevel < (item.level || 1);
         item._locked = locked;
+        
+        const col = index % GRID_COLUMNS;
+        const row = Math.floor(index / GRID_COLUMNS);
+        const cardX = content.x + col * (cardW + cardGap);
+        const cardY = listY + row * (cardH + cardGap);
 
         ctx.save();
-        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        
+        // 卡片背景
+        ctx.fillStyle = CONFIG.item.cardBgColor || '#FFFFFF';
         ctx.beginPath();
-        ctx.roundRect(content.x, y, listW, shopRowH, 14);
+        ctx.roundRect(cardX, cardY, cardW, cardH, cardRadius);
         ctx.fill();
+        
+        // 卡片边框
+        ctx.strokeStyle = CONFIG.item.cardBorderColor || 'rgba(224, 224, 224, 0.5)';
+        ctx.lineWidth = screenWidth * (CONFIG.item.cardBorderWidth || 0.0027);
+        ctx.stroke();
 
+        // 图标（居中）
+        const iconSize = screenWidth * (CONFIG.item.cardIconSize || 0.0853);
+        const iconX = cardX + cardW / 2;
+        const iconY = cardY + screenWidth * (CONFIG.item.cardIconOffsetY || 0.08);
         if (item.icon && item.icon.complete) {
-            drawSafe(item.icon, content.x + 10, y + 10, 36, 36);
+            ctx.save();
+            ctx.globalAlpha = locked ? 0.4 : 1;
+            drawSafe(item.icon, iconX - iconSize / 2, iconY - iconSize / 2, iconSize, iconSize);
+            ctx.globalAlpha = 1;
+            ctx.restore();
         }
 
-        const typeTag = item.type === 'durable' ? '耐久' :
-                       (item.type === 'permanent' ? '永久' : '消耗');
-        drawText(item.name + ' · ' + typeTag, content.x + 56, y + 22, 16, '#FFF', {
-            align: 'left',
-            stroke: true,
-            strokeColor: 'rgba(0,0,0,0.25)',
-            strokeWidth: 2
+        // 商品名称（居中）
+        const nameY = cardY + screenWidth * (CONFIG.item.cardNameOffsetY || 0.24);
+        drawText(item.name, iconX, nameY, screenWidth * (CONFIG.item.cardNameFontSize || 0.0347), 
+            CONFIG.item.cardNameColor || '#5D4037', {
+            align: 'center',
+            stroke: false
         });
 
-        // 🟢 显示解锁等级和价格（即使已解锁也显示等级）
+        // 解锁状态按钮（药丸形状）
         const unlockLevel = item.level || 1;
-        const itemPrice = Number(item.priceBuy || 0).toFixed(0);
-        drawText(`Lv.${unlockLevel}解锁  ¥${itemPrice}`, content.x + 56, y + 44, 13, locked ? 'rgba(255,255,255,0.50)' : 'rgba(255,255,255,0.78)', {
-            align: 'left'
-        });
+        const unlockBtnH = screenWidth * (CONFIG.item.unlockBtnHeight || 0.048);
+        const unlockBtnY = cardY + screenWidth * (CONFIG.item.unlockBtnOffsetY || 0.18);
+        const unlockBtnW = screenWidth * (CONFIG.item.unlockBtnWidth || 0.16);
+        const unlockBtnX = iconX - unlockBtnW / 2;
+        const unlockBtnRadius = unlockBtnH / 2;
+        
+        // 解锁按钮背景（已解锁用绿色，未解锁用蓝色）
+        const unlockBtnGradient = ctx.createLinearGradient(unlockBtnX, unlockBtnY, unlockBtnX, unlockBtnY + unlockBtnH);
+        if (!locked) {
+            unlockBtnGradient.addColorStop(0, CONFIG.item.unlockBtnColorTop || '#66BB6A');
+            unlockBtnGradient.addColorStop(1, CONFIG.item.unlockBtnColorBottom || '#4CAF50');
+        } else {
+            unlockBtnGradient.addColorStop(0, CONFIG.item.unlockBtnColorLockedTop || '#4FC3F7');
+            unlockBtnGradient.addColorStop(1, CONFIG.item.unlockBtnColorLockedBottom || '#0288D1');
+        }
+        ctx.fillStyle = unlockBtnGradient;
+        ctx.beginPath();
+        ctx.roundRect(unlockBtnX, unlockBtnY, unlockBtnW, unlockBtnH, unlockBtnRadius);
+        ctx.fill();
+        
+        // 解锁按钮文字
+        const unlockText = locked ? `Lv.${unlockLevel}` : `Lv.${unlockLevel}解锁`;
+        ctx.fillStyle = CONFIG.item.unlockBtnTextColor || '#FFFFFF';
+        ctx.font = `bold ${screenWidth * (CONFIG.item.unlockBtnFontSize || 0.024)}px Arial`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(unlockText, iconX, unlockBtnY + unlockBtnH / 2);
 
-        const btn = { x: content.x + listW - 92, y: y + 10, w: 82, h: 36 };
-        drawPrettyButton({
-            x: btn.x,
-            y: btn.y,
-            w: btn.w,
-            h: btn.h,
-            text: locked ? '解锁中' : '购买',
-            colorType: locked ? 'gray' : 'blue',
-            r: 18
-        });
+        // 购买按钮（底部）
+        const buyBtnH = screenWidth * (CONFIG.item.buyBtnHeight || 0.08);
+        const buyBtnW = cardW - screenWidth * (CONFIG.item.buyBtnMarginX || 0.0533) * 2;
+        const buyBtnX = cardX + screenWidth * (CONFIG.item.buyBtnMarginX || 0.0533);
+        const buyBtnY = cardY + cardH - buyBtnH - screenWidth * (CONFIG.item.buyBtnMarginY || 0.027);
+        const buyBtnRadius = screenWidth * (CONFIG.item.buyBtnRadius || 0.0213);
+        
+        const buyBtn = { x: buyBtnX, y: buyBtnY, w: buyBtnW, h: buyBtnH };
+        
+        if (locked) {
+            // 未解锁按钮（灰色）
+            drawButton({
+                x: buyBtn.x,
+                y: buyBtn.y,
+                w: buyBtn.w,
+                h: buyBtn.h,
+                text: '未解锁',
+                variant: 'secondary',
+                state: 'disabled',
+                fontSize: screenWidth * (CONFIG.item.buyBtnFontSize || 0.032)
+            });
+        } else {
+            // 购买按钮（金黄色，白色文字）
+            const itemPrice = Number(item.priceBuy || 0).toFixed(0);
+            drawButton({
+                x: buyBtn.x,
+                y: buyBtn.y,
+                w: buyBtn.w,
+                h: buyBtn.h,
+                text: `购买 ¥${itemPrice}`,
+                variant: 'danger',  // 使用 danger variant（金黄色）
+                state: 'normal',
+                fontSize: screenWidth * (CONFIG.item.buyBtnFontSize || 0.032)
+            });
+        }
 
-        item._buyRect = btn;
+        item._buyRect = buyBtn;
         ctx.restore();
-        y += shopRowH + 10;
     });
 
-    const noticeHeight = 36;
-    const noticeMargin = 10;
+    const noticeHeight = screenWidth * CONFIG.notice.height;
+    const noticeMargin = screenWidth * CONFIG.notice.margin;
     const noticeY = content.y + content.h - noticeHeight - noticeMargin;
-    const controlY = noticeY - 30;
-    const arrowSize = 26;
-    const arrowGap = 12;
+    const controlY = noticeY - screenWidth * CONFIG.pagination.offsetY;
+    const arrowSize = screenWidth * CONFIG.pagination.arrowSize;
+    const arrowGap = screenWidth * CONFIG.pagination.arrowGap;
     const controlX = content.x + content.w / 2;
     const upRect = {
         x: controlX - arrowGap - arrowSize,
@@ -183,17 +264,19 @@ function drawShopTab(content, listY, listW, rowH) {
         h: arrowSize
     };
     ctx.save();
-    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.fillStyle = CONFIG.pagination.arrowBgColor || 'rgba(255,255,255,0.3)';
     ctx.fillRect(upRect.x, upRect.y, upRect.w, upRect.h);
     ctx.fillRect(downRect.x, downRect.y, downRect.w, downRect.h);
-    ctx.fillStyle = '#1E88E5';
+    ctx.fillStyle = CONFIG.pagination.arrowColor || '#1E88E5';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 18px Arial';
+    // 箭头字体大小使用箭头尺寸的 70% 作为参考
+    ctx.font = `bold ${arrowSize * 0.7}px Arial`;
     ctx.fillText('↑', upRect.x + upRect.w / 2, upRect.y + upRect.h / 2);
     ctx.fillText('↓', downRect.x + downRect.w / 2, downRect.y + downRect.h / 2);
-    ctx.font = '12px Arial';
-    ctx.fillText(`${currentPage + 1}/${pageCount}`, controlX, controlY - 12);
+    ctx.font = `${screenWidth * CONFIG.pagination.fontSize}px Arial`;
+    ctx.fillStyle = CONFIG.pagination.fontColor || '#1E88E5';
+    ctx.fillText(`${currentPage + 1}/${pageCount}`, controlX, controlY - screenWidth * CONFIG.pagination.fontSize);
     ctx.restore();
 
     state._supplyShopControls = { upRect, downRect, pageCount };
@@ -212,17 +295,18 @@ function drawSupplyNoticeArea(content, noticeY, height = 36) {
         }
         return;
     }
-    const width = content.w - 40;
-    const x = content.x + 20;
+    const margin = screenWidth * CONFIG.notice.margin;
+    const width = content.w - margin * 2;
+    const x = content.x + margin;
 
     ctx.save();
-    ctx.fillStyle = notice.type === 'error' ? 'rgba(244,67,54,0.32)' : 'rgba(0,0,0,0.32)';
+    ctx.fillStyle = notice.type === 'error' ? (CONFIG.notice.bgColorError || 'rgba(244,67,54,0.32)') : (CONFIG.notice.bgColorInfo || 'rgba(0,0,0,0.32)');
     ctx.beginPath();
-    ctx.roundRect(x, noticeY, width, height, 18);
+    ctx.roundRect(x, noticeY, width, height, screenWidth * CONFIG.notice.radius);
     ctx.fill();
 
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '14px Arial';
+    ctx.fillStyle = CONFIG.notice.fontColor || '#FFFFFF';
+    ctx.font = `${screenWidth * CONFIG.notice.fontSize}px Arial`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(notice.text, x + width / 2, noticeY + height / 2);
@@ -269,14 +353,14 @@ function drawBagTab(content, listY, listW, rowH) {
         
         // 使用按钮
         const btn = { x: content.x + listW - 92, y: y + 10, w: 82, h: 36 };
-        drawPrettyButton({
+        drawButton({
             x: btn.x,
             y: btn.y,
             w: btn.w,
             h: btn.h,
             text: '使用',
-            colorType: 'green',
-            r: 18
+            variant: 'primary',
+            state: 'normal'
         });
         
         item._useRect = btn;
@@ -345,14 +429,14 @@ function drawGearTab(content, listY, listW, rowH) {
             
             // 装备/卸下按钮
             const btn = { x: content.x + listW - 92, y: y + 10, w: 82, h: 36 };
-            drawPrettyButton({
+            drawButton({
                 x: btn.x,
                 y: btn.y,
                 w: btn.w,
                 h: btn.h,
                 text: e?.equipped ? '卸下' : '装备',
-                colorType: e?.equipped ? 'gray' : 'blue',
-                r: 18
+                variant: e?.equipped ? 'secondary' : 'primary',
+                state: 'normal'
             });
             
             item._equipRect = btn;
@@ -383,20 +467,18 @@ function handleSupplyClick(x, y) {
     const modal = state.modal;
     if (!modal || modal.type !== 'supply') return false;
     
-    const modalW = screenWidth * 0.9;
-    const modalH = screenHeight * 0.75;
-    const modalX = (screenWidth - modalW) / 2;
-    const modalY = (screenHeight - modalH) / 2;
+    const modalInfo = state._supplyModalInfo;
+    if (!modalInfo) return false;
     
     // 关闭按钮
-    const closeSize = 34;
-    const closeX = modalX + modalW - closeSize - 10;
-    const closeY = modalY + 10;
-    if (x >= closeX && x <= closeX + closeSize && y >= closeY && y <= closeY + closeSize) {
-        AUDIO.play('btn');
-        const modalManager = require('./modal_manager.js');
-        modalManager.close();
-        return true;
+    if (modalInfo.closeButtonRect) {
+        const { x: closeX, y: closeY, w: closeW, h: closeH } = modalInfo.closeButtonRect;
+        if (x >= closeX && x <= closeX + closeW && y >= closeY && y <= closeY + closeH) {
+            AUDIO.play('btn');
+            const modalManager = require('./modal_manager.js');
+            modalManager.close();
+            return true;
+        }
     }
     
     // Tab 切换
@@ -413,30 +495,17 @@ function handleSupplyClick(x, y) {
                 return true;
             }
         }
-    } else {
-        const tabY = modalY + 50;
-        const tabH = 36;
-        const tabW = (modalW - 80) / 3;
-        const tabX0 = modalX + 20;
-        const tabs = ['shop', 'bag', 'gear'];
-        for (let idx = 0; idx < tabs.length; idx++) {
-            const tabX = tabX0 + idx * (tabW + 10);
-            if (x >= tabX && x <= tabX + tabW && y >= tabY && y <= tabY + tabH) {
-                AUDIO.play('btn');
-                modal.payload = modal.payload || {};
-                modal.payload.tab = tabs[idx];
-                state.supplyTab = tabs[idx];
-                return true;
-            }
-        }
     }
     
     // 点击遮罩关闭
-    if (x < modalX || x > modalX + modalW || y < modalY || y > modalY + modalH) {
-        AUDIO.play('btn');
-        const modalManager = require('./modal_manager.js');
-        modalManager.close();
-        return true;
+    if (modalInfo.rect) {
+        const { x: modalX, y: modalY, w: modalW, h: modalH } = modalInfo.rect;
+        if (x < modalX || x > modalX + modalW || y < modalY || y > modalY + modalH) {
+            AUDIO.play('btn');
+            const modalManager = require('./modal_manager.js');
+            modalManager.close();
+            return true;
+        }
     }
     
     // 商店Tab：购买按钮

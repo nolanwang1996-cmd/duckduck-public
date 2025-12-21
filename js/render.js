@@ -7,7 +7,7 @@ const { CONF, isDuckUnlocked } = require('./config.js');
 const { IMG } = require('./resources.js');
 const { state } = require('./model.js');
 const { drawText, drawSafe, drawPopupPanel } = require('./utils.js');
-const { getTopHudLayout, getRightIconLayout, getBottomControlsLayout, getPopupLayout, getBagGridLayout, getShopLayout, getRankLayout, getPausedLayout, getDogPopupLayout, getWarehouseLayout, getStartLayout, getLevelUpLayout, getStoryLayout, getGuideLayout, getGameOverLayout, getBarnPopupLayout, getDuckTypeSelectLayout } = require('./ui_layout.js');
+const { getTopHudLayout, getRightIconLayout, getBottomControlsLayout, getPopupLayout, getBagGridLayout, getShopLayout, getRankLayout, getPausedLayout, getSettingsLayout, getDogPopupLayout, getWarehouseLayout, getStartLayout, getLevelUpLayout, getStoryLayout, getGuideLayout, getGameOverLayout, getBarnPopupLayout, getDuckTypeSelectLayout } = require('./ui_layout.js');
 
 let cachedAvatarImg = null;
 const imagePool = {};
@@ -343,43 +343,13 @@ function drawUI_v3(density = 0) {
     // 更轻一点的玻璃感：避免看起来像“整块塑料板”
     drawGlass(topBar.x, topBar.y, topBar.w, topBar.h, 22, 0.12);
 
-    // 左侧：关卡名 + 天气图标
+    // 左侧：关卡名（天气图标已移到 Lv.x 后面）
     const levelName =
         (state.levelInfo && (state.levelInfo.name || state.levelInfo.title)) ||
         `关卡 ${Number.isFinite(state.levelIndex) ? state.levelIndex + 1 : (state.level || 1)}`;
     const levelNameX = topBar.x + 18;
     const levelNameY = topBar.y + 40;
     drawText(levelName, levelNameX, levelNameY, 20, '#FFFFFF', { align: 'left', shadow: true, stroke: true, strokeColor: 'rgba(0,0,0,0.30)', strokeWidth: 3 });
-    
-    // 天气图标（放在关卡名后面）
-    const env = state.env || {};
-    let weatherIcon = null;
-    if (env.water === 'polluted') {
-        weatherIcon = IMG.icon_polluted;
-    } else if (env.weather === 'cold') {
-        weatherIcon = IMG.icon_cold;
-    } else if (env.weather === 'heat') {
-        weatherIcon = IMG.icon_heat;
-    } else if (env.weather === 'fog') {
-        weatherIcon = IMG.icon_fog;
-    } else if (env.timeOfDay === 'night') {
-        weatherIcon = IMG.icon_night;
-    } else {
-        weatherIcon = IMG.icon_day;
-    }
-    
-    // 计算关卡名宽度，在名字后面绘制图标
-    ctx.save();
-    ctx.font = '20px Arial';
-    ctx.textAlign = 'left';
-    const levelNameWidth = ctx.measureText(levelName).width;
-    const iconSize = 24;
-    const iconX = levelNameX + levelNameWidth + 8;
-    const iconY = levelNameY - iconSize / 2;
-    if (weatherIcon && weatherIcon.complete) {
-        drawSafe(weatherIcon, iconX, iconY, iconSize, iconSize);
-    }
-    ctx.restore();
     
     // 小等级徽章（补齐左侧信息，不再留大空白）
     try { drawLevelBadge(topBar.x + 18, topBar.y + 62, state.level); } catch(e) {}
@@ -591,9 +561,12 @@ function drawUI_v3(density = 0) {
         }
     };
     pushIcon(envBottom.timeOfDay === 'night' ? IMG.icon_night : IMG.icon_day);
-    if (envBottom.weather === 'cold') pushIcon(IMG.icon_cold);
-    else if (envBottom.weather === 'heat') pushIcon(IMG.icon_heat);
-    else if (envBottom.weather === 'fog') pushIcon(IMG.icon_fog);
+    // 🟢 [修复天气图标] 优先使用 weatherOverlay（独立配置的天气覆盖层），否则使用 weather
+    let weatherTypeBottom = envBottom.weatherOverlay !== undefined && envBottom.weatherOverlay !== null ? envBottom.weatherOverlay : envBottom.weather;
+    if (weatherTypeBottom === 'cold' || weatherTypeBottom === 'snow') pushIcon(IMG.icon_cold);
+    else if (weatherTypeBottom === 'heat' || weatherTypeBottom === 'drought') pushIcon(IMG.icon_heat);
+    else if (weatherTypeBottom === 'fog') pushIcon(IMG.icon_fog);
+    else if (weatherTypeBottom === 'rain') pushIcon(IMG.icon_rain || IMG.icon_fog);  // 如果没有rain图标，使用fog图标
     if (envBottom.water === 'polluted') pushIcon(IMG.icon_polluted);
 
     // 太阳滑条（占用剩余空间）
@@ -677,6 +650,10 @@ function drawUI_cursor_v4(density = 0) {
     const bottom = getBottomControlsLayout();
     const right = getRightIconLayout();
     const env = state.env || {};
+    
+    // 🛑 [生态健康] 统一声明生态状态变量（避免重复声明）
+    const ecoDensity = state.ecoDensity !== undefined ? state.ecoDensity : 0.5;
+    const ecoStatus = state.ecoStatus || 'normal';
 
     const drawCard = (r) => {
         ctx.save();
@@ -825,14 +802,52 @@ function drawUI_cursor_v4(density = 0) {
     const { drawEnvCapsule } = require('./ui_weather.js');
     drawEnvCapsule();
     
+    // 🎨 [深度UI优化] 绘制情报带 (Ticker) - 在顶部栏下方
+    drawTickerUI();
+    
     // Lv 标签（保留在环境胶囊下方）
     const subY = topY + 52; // 🟢 上移3px：从55改为52
-    drawText(`Lv.${state.level || 1}`, topX + 18, subY, 15, 'rgba(255,255,255,0.82)', {
+    const lvText = `Lv.${state.level || 1}`;
+    drawText(lvText, topX + 18, subY, 15, 'rgba(255,255,255,0.82)', {
         align: 'left',
         stroke: true,
         strokeColor: 'rgba(0,0,0,0.25)',
         strokeWidth: 2
     });
+    
+    // 🟢 [修复天气图标位置] 天气图标放在 Lv.x 后面
+    // 🟢 [修复] 重用已有的 env 变量（已在函数开头声明）
+    // 🟢 [修复天气图标] 优先使用 weatherOverlay（独立配置的天气覆盖层），否则使用 weather
+    let weatherType = env.weatherOverlay !== undefined && env.weatherOverlay !== null ? env.weatherOverlay : env.weather;
+    let weatherIcon = null;
+    if (env.water === 'polluted') {
+        weatherIcon = IMG.icon_polluted;
+    } else if (weatherType === 'cold' || weatherType === 'snow') {
+        weatherIcon = IMG.icon_cold;
+    } else if (weatherType === 'heat' || weatherType === 'drought') {
+        weatherIcon = IMG.icon_heat;
+    } else if (weatherType === 'fog') {
+        weatherIcon = IMG.icon_fog;
+    } else if (weatherType === 'rain') {
+        weatherIcon = IMG.icon_rain || IMG.icon_fog;  // 如果没有rain图标，使用fog图标
+    } else if (env.timeOfDay === 'night') {
+        weatherIcon = IMG.icon_night;
+    } else {
+        weatherIcon = IMG.icon_day;
+    }
+    
+    // 计算 Lv.x 文本宽度，在后面绘制天气图标
+    ctx.save();
+    ctx.font = '15px Arial';
+    ctx.textAlign = 'left';
+    const lvTextWidth = ctx.measureText(lvText).width;
+    const weatherIconSize = 18;
+    const weatherIconX = topX + 18 + lvTextWidth + 8;
+    const weatherIconY = subY - weatherIconSize / 2;
+    if (weatherIcon && weatherIcon.complete) {
+        drawSafe(weatherIcon, weatherIconX, weatherIconY, weatherIconSize, weatherIconSize);
+    }
+    ctx.restore();
 
     // 行情（上涨/下跌/平稳）
     const trend = state.market?.trend || 'normal';
@@ -910,6 +925,27 @@ function drawUI_cursor_v4(density = 0) {
     ctx.globalAlpha = coinAlpha;
     drawIconNumberRight(IMG.icon_coin, coinText, row1Y, 21, coinColor, coinScale); // 字号缩小1号（22→21）
     ctx.restore();
+    
+    // 🎨 [深度UI优化] 现金流速指示器 - 在金币旁边显示
+    const { getCashFlow } = require('./economy.js');
+    const cashFlow = getCashFlow();
+    if (Math.abs(cashFlow) > 0.1) {
+        ctx.save();
+        const flowX = tx - 100; // 金币左侧100px
+        const flowY = row1Y;
+        const flowText = cashFlow > 0 ? `▲ +¥${cashFlow.toFixed(1)}/s` : `▼ -¥${Math.abs(cashFlow).toFixed(1)}/s`;
+        const flowColor = cashFlow > 0 ? '#4CAF50' : '#F44336';
+        ctx.font = 'bold 12px Arial';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = flowColor;
+        ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+        ctx.lineWidth = 2;
+        ctx.strokeText(flowText, flowX, flowY);
+        ctx.fillText(flowText, flowX, flowY);
+        ctx.restore();
+    }
+    
     drawIconNumberRight(IMG.icon_target, targetText, row2Y, 16, 'rgba(255,255,255,0.80)', 1.0);
 
     // ✅ [关卡目标显示] 目标进度条基于净利润（与目标显示同步）
@@ -947,154 +983,321 @@ function drawUI_cursor_v4(density = 0) {
     const { drawTipsMarquee } = require('./ui_tips.js');
     drawTipsMarquee();
 
-    // ===== Bottom combined bar (C2) =====
+    // 🛑 [底部双行显示] 阳光调节和生态健康两行清晰显示
     const bar = bottom.combinedBar;
-    const leftX = bar.x;
-    const leftW = bar.splitX - bar.x;
-    const rightX = bar.splitX;
-    const rightW = bar.x + bar.w - bar.splitX;
-    const r = Math.floor(bar.h / 2);
-
+    const barW = bar.w;
+    const barH = 50; // 两行高度
+    const barX = bar.x;
+    const barY = bar.y - 15; // 稍微上移，为两行留出空间
+    const rowH = 22; // 每行高度
+    const rowGap = 6; // 行间距
+    const r = 8; // 圆角
+    
     ctx.save();
-    // 🟢 [批次F] 复合条像“游戏HUD”：玻璃渐变 + 轻立体（更通透一点）
-    ctx.fillStyle = 'rgba(0,0,0,0.20)';
-    ctx.beginPath();
-    ctx.roundRect(bar.x + 2, bar.y + 4, bar.w, bar.h, r);
-    ctx.fill();
-    const hudBg = ctx.createLinearGradient(bar.x, bar.y, bar.x, bar.y + bar.h);
-    hudBg.addColorStop(0, 'rgba(255,255,255,0.16)');
-    hudBg.addColorStop(1, 'rgba(0,0,0,0.24)');
+    
+    // 🛑 [背景优化] 单层背景，增加高度和内边距
+    const padding = 8; // 上下内边距
+    const actualBarH = barH + padding * 2; // 实际背景高度
+    const actualBarY = barY - padding; // 背景起始位置（向上扩展）
+    const hudBg = ctx.createLinearGradient(barX, actualBarY, barX, actualBarY + actualBarH);
+    hudBg.addColorStop(0, 'rgba(255,255,255,0.18)');
+    hudBg.addColorStop(1, 'rgba(0,0,0,0.28)');
     ctx.fillStyle = hudBg;
     ctx.beginPath();
-    ctx.roundRect(bar.x, bar.y, bar.w, bar.h, r);
+    ctx.roundRect(barX, actualBarY, barW, actualBarH, r);
     ctx.fill();
-    // ✅ [移除高光] 移除上缘高光，提升美观度
-    // 细描边
-    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
     ctx.lineWidth = 1;
     ctx.stroke();
-    // ✅ [移除竖线] 移除生态进度条的分隔竖线，提升美观度
-    // split line removed
-
-    // Left: env (sun + weather) + small slider visual
+    
+    const iconSize = 18; // 图标大小
+    const trackH = 8; // 进度条高度
+    const valueW = 45; // 右侧百分比数值宽度
+    
+    // ===== 第一行：阳光调节 =====
+    const sunRowY = barY + padding + 8; // 考虑内边距
     const sunVal = Math.max(0, Math.min(100, Number(state.sunlight) || 0));
-    const weatherIcon =
-        (env.weather === 'cold') ? IMG.icon_cold :
-        (env.weather === 'heat') ? IMG.icon_heat :
-        (env.weather === 'fog') ? IMG.icon_fog :
-        (env.timeOfDay === 'night') ? IMG.icon_night :
-        IMG.icon_day;
-
-    let lx = leftX + 10;
-    const iy = bar.y + Math.floor((bar.h - 16) / 2);
-    if (IMG.icon_sun && IMG.icon_sun.complete) {
-        drawSafe(IMG.icon_sun, lx, iy, 16, 16);
-        lx += 18;
+    
+    // 图标：根据白天/黑夜显示太阳或月亮
+    const isNight = state.isNight || (env.timeOfDay === 'night');
+    const sunIcon = isNight ? (IMG.icon_night || IMG.icon_sun) : (IMG.icon_sun || IMG.icon_day);
+    if (sunIcon && sunIcon.complete) {
+        drawSafe(sunIcon, barX + 10, sunRowY - iconSize / 2, iconSize, iconSize);
     }
-    if (weatherIcon && weatherIcon.complete) {
-        drawSafe(weatherIcon, lx, iy, 16, 16);
-        lx += 20;
-    }
-    drawText(`${Math.round(sunVal)}%`, lx, bar.y + Math.floor(bar.h / 2) + 1, 14, 'rgba(255,255,255,0.92)', {
-        align: 'left',
-        stroke: true,
-        strokeColor: 'rgba(0,0,0,0.28)',
-        strokeWidth: 2
-    });
-
-    // little slider track inside left
-    const trackX = leftX + Math.max(90, Math.floor(leftW * 0.45));
-    const trackW = Math.max(40, Math.floor(leftW - (trackX - leftX) - 10));
-    const trackY = bar.y + Math.floor(bar.h / 2) - 3;
-    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    
+    // 标签
+    ctx.font = 'bold 13px Arial';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.lineWidth = 2;
+    const label1X = barX + iconSize + 12;
+    const label1Text = '阳光调节：';
+    ctx.strokeText(label1Text, label1X, sunRowY);
+    ctx.fillText(label1Text, label1X, sunRowY);
+    
+    // 计算标签文字宽度，进度条从标签后开始
+    const label1W = ctx.measureText(label1Text).width;
+    const track1X = label1X + label1W + 12; // 标签后12px间距
+    const track1W = barW - (track1X - barX) - valueW - 10; // 减去右侧数值和间距
+    
+    // 进度条背景
+    const track1Y = sunRowY - trackH / 2;
+    ctx.fillStyle = 'rgba(255,255,255,0.20)';
     ctx.beginPath();
-    ctx.roundRect(trackX, trackY, trackW, 6, 3);
+    ctx.roundRect(track1X, track1Y, track1W, trackH, trackH / 2);
     ctx.fill();
-    const fillW = Math.max(6, Math.floor(trackW * (sunVal / 100)));
-    const sg = ctx.createLinearGradient(trackX, trackY, trackX + trackW, trackY);
-    sg.addColorStop(0, 'rgba(255,235,59,0.70)');
-    sg.addColorStop(1, 'rgba(255,152,0,0.55)');
+    
+    // 进度条填充
+    const fill1W = Math.max(trackH, Math.floor(track1W * (sunVal / 100)));
+    const sg = ctx.createLinearGradient(track1X, track1Y, track1X + track1W, track1Y);
+    sg.addColorStop(0, 'rgba(255,235,59,0.75)');
+    sg.addColorStop(1, 'rgba(255,152,0,0.65)');
     ctx.fillStyle = sg;
     ctx.beginPath();
-    ctx.roundRect(trackX, trackY, fillW, 6, 3);
+    ctx.roundRect(track1X, track1Y, fill1W, trackH, trackH / 2);
     ctx.fill();
-    // knob
-    const kx = trackX + trackW * (sunVal / 100);
-    ctx.fillStyle = 'rgba(255,255,255,0.80)';
-    ctx.beginPath();
-    ctx.arc(kx, trackY + 3, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Right: risk (density)
-    const den = Math.max(0, Math.min(1.2, density));
-    const denPct = Math.round(den * 100);
-    const riskPad = 10;
-    const rx = rightX + riskPad;
-    const rw = rightW - riskPad * 2;
-    // background track
-    ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    ctx.beginPath();
-    ctx.roundRect(rx, trackY, rw, 6, 3);
-    ctx.fill();
-    // fill color
-    let denColor = '#4CAF50';
-    if (den >= 1.0) denColor = '#E53935';
-    else if (den >= 0.8) denColor = '#FB8C00';
-    else if (den >= 0.6) denColor = '#FDD835';
-    ctx.fillStyle = denColor;
-    ctx.beginPath();
-    ctx.roundRect(rx, trackY, Math.max(6, Math.floor(rw * Math.min(1, den))), 6, 3);
-    ctx.fill();
-    // ✅ [移除竖线] 移除80%水质污染线的竖线标记，提升美观度
-    // 80% marker line removed
-    // 🟢 [任务⑮] 危险状态视觉反馈：闪烁警告 + 计时条
-    const showWarnBase = den >= 0.70 && den < 1.0;
-    const showOverflow = den >= 1.0;
-    const isDanger = state.dangerState && state.dangerState.active;
     
-    // 危险状态时闪烁警告
-    if (isDanger && den >= 1.0) { // 🟢 罚款阈值改为100%：从0.8改为1.0
-        const t = state.frameCount || 0;
-        const blink = Math.sin(t * 0.3) > 0; // 快速闪烁
-        if (blink) {
-            ctx.save();
-            ctx.globalAlpha = 0.9;
-            ctx.fillStyle = '#F44336';
+    // 滑块
+    const knob1X = track1X + track1W * (sunVal / 100);
+    ctx.fillStyle = 'rgba(255,255,255,0.90)';
+    ctx.beginPath();
+    ctx.arc(knob1X, track1Y + trackH / 2, 6, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // 数值
+    ctx.font = '12px Arial';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(255,255,255,0.90)';
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeText(`${Math.round(sunVal)}%`, barX + barW - 10, sunRowY);
+    ctx.fillText(`${Math.round(sunVal)}%`, barX + barW - 10, sunRowY);
+    
+    // ===== 第二行：生态健康 =====
+    const ecoRowY = barY + padding + rowH + rowGap + 8; // 考虑内边距
+    // ecoDensity 和 ecoStatus 已在函数开头声明
+    
+    // 图标：根据生态状态显示不同图标
+    let ecoIcon = null;
+    if (ecoDensity < 0.15) {
+        // 警告：极度贫瘠
+        ecoIcon = IMG.icon_overflow || IMG.icon_warning;
+    } else if (ecoDensity > 0.85) {
+        // 提醒：污染
+        ecoIcon = IMG.icon_warning;
+    } else {
+        // 健康：正常
+        ecoIcon = IMG.icon_density;
+    }
+    if (ecoIcon && ecoIcon.complete) {
+        drawSafe(ecoIcon, barX + 10, ecoRowY - iconSize / 2, iconSize, iconSize);
+    }
+    
+    // 标签
+    ctx.font = 'bold 13px Arial';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.lineWidth = 2;
+    const label2X = barX + iconSize + 12;
+    const label2Text = '生态健康：';
+    ctx.strokeText(label2Text, label2X, ecoRowY);
+    ctx.fillText(label2Text, label2X, ecoRowY);
+    
+    // 计算标签文字宽度，进度条从标签后开始
+    const label2W = ctx.measureText(label2Text).width;
+    const track2X = label2X + label2W + 12; // 标签后12px间距
+    const track2W = barW - (track2X - barX) - valueW - 10; // 减去右侧数值和间距
+    
+    // 🛑 [生态健康条] 使用右上角的样式（颜色分区+分段填充）
+    const track2Y = ecoRowY - trackH / 2;
+    const ecoBarR = 4;
+    const redZone = 0.15;  // 0-15%: 红色（贫瘠）
+    const greenZone = 0.85; // 15-85%: 绿色（健康）
+    
+    ctx.save();
+    
+    // 背景（深灰色）
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath();
+    ctx.roundRect(track2X, track2Y, track2W, trackH, ecoBarR);
+    ctx.fill();
+    
+    // 绘制颜色分区背景（作为参考区域）
+    // 红色区域（0-15%）
+    const redW = track2W * redZone;
+    const redGrad = ctx.createLinearGradient(track2X, track2Y, track2X + redW, track2Y);
+    redGrad.addColorStop(0, 'rgba(244, 67, 54, 0.4)');
+    redGrad.addColorStop(1, 'rgba(198, 40, 40, 0.4)');
+    ctx.fillStyle = redGrad;
+    ctx.beginPath();
+    ctx.roundRect(track2X, track2Y, redW, trackH, 0);
+    ctx.fill();
+    
+    // 绿色区域（15-85%）
+    const greenStart = track2X + redW;
+    const greenW = track2W * (greenZone - redZone);
+    const greenGrad = ctx.createLinearGradient(greenStart, track2Y, greenStart + greenW, track2Y);
+    greenGrad.addColorStop(0, 'rgba(76, 175, 80, 0.4)');
+    greenGrad.addColorStop(1, 'rgba(46, 125, 50, 0.4)');
+    ctx.fillStyle = greenGrad;
+    ctx.beginPath();
+    ctx.roundRect(greenStart, track2Y, greenW, trackH, 0);
+    ctx.fill();
+    
+    // 紫色区域（85%+）
+    const purpleStart = track2X + track2W * greenZone;
+    const purpleW = track2W * (1.0 - greenZone);
+    const purpleGrad = ctx.createLinearGradient(purpleStart, track2Y, purpleStart + purpleW, track2Y);
+    purpleGrad.addColorStop(0, 'rgba(156, 39, 176, 0.4)');
+    purpleGrad.addColorStop(1, 'rgba(106, 27, 154, 0.4)');
+    ctx.fillStyle = purpleGrad;
+    ctx.beginPath();
+    ctx.roundRect(purpleStart, track2Y, purpleW, trackH, 0);
+    ctx.fill();
+    
+    // 绘制填充部分（当前密度，从0到当前位置）- 分段填充
+    const fillW = track2W * Math.min(1.0, ecoDensity);
+    if (ecoDensity > 0) {
+        // 红色区域填充（0-15%或到当前密度，取较小值）
+        if (ecoDensity <= redZone) {
+            const redFillW = fillW;
+            const redFillGrad = ctx.createLinearGradient(track2X, track2Y, track2X + redFillW, track2Y);
+            redFillGrad.addColorStop(0, '#F44336');
+            redFillGrad.addColorStop(1, '#C62828');
+            ctx.fillStyle = redFillGrad;
             ctx.beginPath();
-            ctx.roundRect(rx - 2, trackY - 2, rw + 4, 10, 3);
+            ctx.roundRect(track2X, track2Y, redFillW, trackH, ecoBarR);
             ctx.fill();
-            ctx.restore();
+        } else {
+            // 填充完整的红色区域
+            const redFillGrad = ctx.createLinearGradient(track2X, track2Y, track2X + redW, track2Y);
+            redFillGrad.addColorStop(0, '#F44336');
+            redFillGrad.addColorStop(1, '#C62828');
+            ctx.fillStyle = redFillGrad;
+            ctx.beginPath();
+            ctx.roundRect(track2X, track2Y, redW, trackH, ecoBarR);
+            ctx.fill();
+            
+            if (ecoDensity <= greenZone) {
+                // 填充绿色区域（从15%到当前密度）
+                const greenFillW = fillW - redW;
+                const greenFillGrad = ctx.createLinearGradient(greenStart, track2Y, greenStart + greenFillW, track2Y);
+                greenFillGrad.addColorStop(0, '#66BB6A');
+                greenFillGrad.addColorStop(1, '#4CAF50');
+                ctx.fillStyle = greenFillGrad;
+                ctx.beginPath();
+                ctx.roundRect(greenStart, track2Y, greenFillW, trackH, 0);
+                ctx.fill();
+            } else {
+                // 填充完整的绿色区域
+                const greenFillGrad = ctx.createLinearGradient(greenStart, track2Y, greenStart + greenW, track2Y);
+                greenFillGrad.addColorStop(0, '#66BB6A');
+                greenFillGrad.addColorStop(1, '#4CAF50');
+                ctx.fillStyle = greenFillGrad;
+                ctx.beginPath();
+                ctx.roundRect(greenStart, track2Y, greenW, trackH, 0);
+                ctx.fill();
+                
+                // 填充紫色区域（从85%到当前密度）
+                const purpleFillW = fillW - track2W * greenZone;
+                const purpleFillGrad = ctx.createLinearGradient(purpleStart, track2Y, purpleStart + purpleFillW, track2Y);
+                purpleFillGrad.addColorStop(0, '#AB47BC');
+                purpleFillGrad.addColorStop(1, '#9C27B0');
+                ctx.fillStyle = purpleFillGrad;
+                ctx.beginPath();
+                ctx.roundRect(purpleStart, track2Y, purpleFillW, trackH, 0);
+                ctx.fill();
+            }
         }
-        
-        // 🟢 [移除] 危险计时条已移除（避免UI冗余）
     }
     
-    const warnIcon = showOverflow ? IMG.icon_overflow : (showWarnBase ? IMG.icon_warning : null);
-    if (warnIcon && warnIcon.complete) {
+    // 绘制刻度线（在15%和85%位置）
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 1;
+    // 15%刻度
+    ctx.beginPath();
+    ctx.moveTo(track2X + redW, track2Y);
+    ctx.lineTo(track2X + redW, track2Y + trackH);
+    ctx.stroke();
+    // 85%刻度
+    ctx.beginPath();
+    ctx.moveTo(track2X + track2W * greenZone, track2Y);
+    ctx.lineTo(track2X + track2W * greenZone, track2Y + trackH);
+    ctx.stroke();
+    
+    // 绘制当前密度指针（三角形，在条上方）
+    const pointer2X = track2X + fillW;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(pointer2X, track2Y - 2);
+    ctx.lineTo(pointer2X - 4, track2Y - 7);
+    ctx.lineTo(pointer2X + 4, track2Y - 7);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fill();
+    
+    // 🛑 红色区域时边框发红光警示
+    if (ecoStatus === 'scarcity') {
         const t = state.frameCount || 0;
-        const pulse = 0.70 + 0.25 * Math.sin(t * 0.14); // 更柔和
-        ctx.save();
-        ctx.globalAlpha = showOverflow ? 0.95 : (den >= 0.85 ? pulse : 0.70);
-        drawSafe(warnIcon, bar.x + bar.w - 18, iy, 16, 16);
-        ctx.restore();
+        const glowIntensity = 0.6 + 0.4 * Math.sin(t * 0.3); // 闪烁效果
+        ctx.strokeStyle = `rgba(244, 67, 54, ${glowIntensity})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(track2X - 1, track2Y - 1, track2W + 2, trackH + 2, ecoBarR);
+        ctx.stroke();
     }
-    drawText(`${denPct}%`, bar.x + bar.w - 26, bar.y + Math.floor(bar.h / 2) + 1, 13, 'rgba(255,255,255,0.92)', {
-        align: 'right',
-        stroke: true,
-        strokeColor: 'rgba(0,0,0,0.28)',
-        strokeWidth: 2
-    });
+    
+    ctx.restore();
+    
+    // 数值
+    const ecoPct = Math.round(ecoDensity * 100);
+    ctx.font = '12px Arial';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(255,255,255,0.90)';
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeText(`${ecoPct}%`, barX + barW - 10, ecoRowY);
+    ctx.fillText(`${ecoPct}%`, barX + barW - 10, ecoRowY);
+    
+    // 🛑 [保存布局信息] 保存阳光调节条的布局信息到 state，供点击处理使用
+    state._sunSliderLayout = {
+        trackX: track1X,
+        trackW: track1W,
+        trackY: track1Y,
+        trackH: trackH,
+        rowY: sunRowY
+    };
+    
     ctx.restore();
     
     // 🟢 [水质恶化停产] 如果密度 > 1.0，显示停产警告
+    const den = Math.max(0, Math.min(1.2, density));
     if (den >= 1.0) {
-        const warningY = bar.y - 25;
-        const warningX = bar.x + bar.w / 2;
+        const warningY = actualBarY - 25;
+        const warningX = barX + barW / 2;
         drawText("🚫 水质恶化 鸭子停产！", warningX, warningY, 14, '#FF5252', {
             align: 'center',
             stroke: true,
             strokeColor: 'rgba(0,0,0,0.5)',
             strokeWidth: 3
+        });
+    }
+    
+    // 🟢 [饥饿缓冲] 如果浮萍耗尽且处于缓冲期，显示倒计时警告
+    if (state && state.starvationTimer !== undefined && state.starvationTimer > 0 && state.starvationTimer < 3) {
+        const remainingTime = 3 - state.starvationTimer;
+        const warningY = actualBarY - 45;
+        const warningX = barX + barW / 2;
+        drawText(`⚠️ 浮萍耗尽！${remainingTime}秒后开始扣费`, warningX, warningY, 13, '#FF6B35', {
+            align: 'center',
+            stroke: true,
+            strokeColor: 'rgba(255,255,255,0.9)',
+            strokeWidth: 2
         });
     }
 
@@ -2262,21 +2465,215 @@ function drawPause() {
         // const modeText = state.gameMode === 'campaign' ? '闯关' : (state.gameMode === 'endless' ? '无尽' : '每日');
         // drawPrettyButton({ x: modeSwitchBtn.x, y: modeSwitchBtn.y, w: modeSwitchBtn.w, h: modeSwitchBtn.h, text: `模式: ${modeText}`, colorType: 'blue', r: 12 });
         
-        // const shareCodeBtn = paused.shareCodeButton;
-        // drawPrettyButton({ x: shareCodeBtn.x, y: shareCodeBtn.y, w: shareCodeBtn.w, h: shareCodeBtn.h, text: "📋 复制关卡码", colorType: 'orange', r: 12 });
+        // 🟢 [已删除] 关卡码和研究面板功能已移除
         
-        // const pasteCodeBtn = paused.pasteCodeButton;
-        // drawPrettyButton({ x: pasteCodeBtn.x, y: pasteCodeBtn.y, w: pasteCodeBtn.w, h: pasteCodeBtn.h, text: "📥 粘贴关卡码", colorType: 'purple', r: 12 });
-        
-        // 🟢 [批次18] 研究面板按钮 - 已隐藏（功能未完成）
-        // const researchBtn = { x: paused.bx, y: paused.toggleY + 370, w: paused.btnW, h: 42 };
-        // drawPrettyButton({ x: researchBtn.x, y: researchBtn.y, w: researchBtn.w, h: researchBtn.h, text: "🔬 研究升级", colorType: 'purple', r: 12 });
-        
-        // 🟢 [批次17] 关卡码功能已隐藏 - 粘贴输入框绘制已禁用
-        // if (state.showPasteCode) {
-        //     // 粘贴输入框绘制代码已禁用
-        // }
+        // 🟢 [已删除] 关卡码功能已移除
     } catch(e) { console.error(e); state.scene = 'playing'; }
+}
+
+function drawSettingsModal() {
+    const layout = getSettingsLayout();
+    const { popup, musicButton, audioButton, resumeButton, saveExitButton, resetButton, hardResetButton, closeButton } = layout;
+    const settings = state.settings || { bgm: true, audio: true };
+
+    ctx.save();
+    const overlay = ctx.createLinearGradient(0, 0, 0, screenHeight);
+    overlay.addColorStop(0, 'rgba(2,8,28,0.95)');
+    overlay.addColorStop(0.5, 'rgba(3,16,48,0.8)');
+    overlay.addColorStop(1, 'rgba(1,4,10,0.95)');
+    ctx.fillStyle = overlay;
+    ctx.fillRect(0, 0, screenWidth, screenHeight);
+    ctx.restore();
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = 32;
+    ctx.shadowOffsetY = 12;
+    const panelGrad = ctx.createLinearGradient(popup.px, popup.py, popup.px, popup.py + popup.h);
+    panelGrad.addColorStop(0, '#E5F3FF');
+    panelGrad.addColorStop(1, '#CFDFEE');
+    ctx.fillStyle = panelGrad;
+    ctx.beginPath();
+    ctx.roundRect(popup.px, popup.py, popup.w, popup.h, 32);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(popup.px + 0.5, popup.py + 0.5, popup.w - 1, popup.h - 1, 32);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    const highlight = ctx.createLinearGradient(popup.px, popup.py, popup.px, popup.py + 150);
+    highlight.addColorStop(0, 'rgba(255,255,255,0.9)');
+    highlight.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = highlight;
+    ctx.beginPath();
+    ctx.roundRect(popup.px + 20, popup.py + 24, popup.w - 40, 108, 28);
+    ctx.fill();
+    ctx.restore();
+
+    const iconX = popup.px + 70;
+    const iconY = popup.py + 90;
+    ctx.save();
+    const glow = ctx.createRadialGradient(iconX, iconY, 0, iconX, iconY, 48);
+    glow.addColorStop(0, '#E6F6FF');
+    glow.addColorStop(0.6, '#7DB8FF');
+    glow.addColorStop(1, 'transparent');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(iconX, iconY, 48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.fillStyle = '#0D356E';
+    ctx.beginPath();
+    ctx.arc(iconX, iconY, 38, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#DDEFFF';
+    ctx.beginPath();
+    ctx.arc(iconX, iconY, 28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.font = '700 18px "Arial Rounded MT Bold", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#0F3C78';
+    ctx.fillText('设置 & 菜单', popup.px + popup.w / 2, iconY);
+    ctx.restore();
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(15,60,120,0.25)';
+    ctx.fillRect(popup.px + popup.w / 2 - 70, iconY + 24, 140, 3);
+    ctx.restore();
+
+    function drawToggleButton(rect, text, isOn) {
+        const topColor = isOn ? '#A8EF64' : '#F0F0F0';
+        const bottomColor = isOn ? '#45B332' : '#BEC5D6';
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.25)';
+        ctx.shadowBlur = 12;
+        ctx.shadowOffsetY = 6;
+        const grad = ctx.createLinearGradient(rect.x, rect.y, rect.x, rect.y + rect.h);
+        grad.addColorStop(0, topColor);
+        grad.addColorStop(1, bottomColor);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.roundRect(rect.x, rect.y, rect.w, rect.h, rect.h / 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        const highlight = ctx.createLinearGradient(rect.x, rect.y, rect.x, rect.y + rect.h / 2);
+        highlight.addColorStop(0, 'rgba(255,255,255,0.75)');
+        highlight.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = highlight;
+        ctx.beginPath();
+        ctx.roundRect(rect.x, rect.y, rect.w, rect.h, rect.h / 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+        ctx.beginPath();
+        ctx.roundRect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1, rect.h / 2);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.save();
+        ctx.font = '700 14px "Arial Rounded MT Bold", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(text, rect.x + rect.w / 2, rect.y + rect.h / 2);
+        ctx.restore();
+    }
+
+    function drawActionButton(rect, text, colors, textColor = '#FFFFFF') {
+        const radius = 26;
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.28)';
+        ctx.shadowBlur = 20;
+        ctx.shadowOffsetY = 10;
+        const buttonGrad = ctx.createLinearGradient(rect.x, rect.y, rect.x, rect.y + rect.h);
+        buttonGrad.addColorStop(0, colors.top);
+        buttonGrad.addColorStop(1, colors.bottom);
+        ctx.fillStyle = buttonGrad;
+        ctx.beginPath();
+        ctx.roundRect(rect.x, rect.y, rect.w, rect.h, radius);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        const highlight = ctx.createLinearGradient(rect.x, rect.y, rect.x, rect.y + rect.h / 2);
+        highlight.addColorStop(0, 'rgba(255,255,255,0.72)');
+        highlight.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = highlight;
+        ctx.beginPath();
+        ctx.roundRect(rect.x, rect.y, rect.w, rect.h, radius);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+        ctx.beginPath();
+        ctx.roundRect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1, radius);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.save();
+        ctx.font = '700 24px "Arial Rounded MT Bold", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = textColor;
+        ctx.fillText(text, rect.x + rect.w / 2, rect.y + rect.h / 2);
+        ctx.restore();
+    }
+
+    const blueColors = { top: '#5AB4FF', bottom: '#1E88E5' };
+    drawToggleButton(musicButton, `🎵 音乐：${settings.bgm ? '开' : '关'}`, settings.bgm);
+    drawToggleButton(audioButton, `🔊 音效：${settings.audio ? '开' : '关'}`, settings.audio);
+    drawActionButton(resumeButton, '回到游戏', blueColors);
+    drawActionButton(saveExitButton, '保存并退出', blueColors);
+    drawActionButton(resetButton, '🔄 重置进度', blueColors);
+    drawActionButton(hardResetButton, '⚠️ 重置账号', { top: '#FFD54F', bottom: '#FFB300' }, '#3E2700');
+
+    const closeCenterX = closeButton.x + closeButton.w / 2;
+    const closeCenterY = closeButton.y + closeButton.h / 2;
+    const closeRadius = closeButton.w / 2;
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,82,82,0.35)';
+    ctx.shadowBlur = 20;
+    ctx.shadowOffsetY = 6;
+    const closeGrad = ctx.createRadialGradient(closeCenterX, closeCenterY, 0, closeCenterX, closeCenterY, closeRadius);
+    closeGrad.addColorStop(0, '#FFFFFF');
+    closeGrad.addColorStop(1, '#FF8A80');
+    ctx.fillStyle = closeGrad;
+    ctx.beginPath();
+    ctx.arc(closeCenterX, closeCenterY, closeRadius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#D50000';
+    const crossOffset = closeRadius * 0.5;
+    ctx.beginPath();
+    ctx.moveTo(closeCenterX - crossOffset, closeCenterY - crossOffset);
+    ctx.lineTo(closeCenterX + crossOffset, closeCenterY + crossOffset);
+    ctx.moveTo(closeCenterX + crossOffset, closeCenterY - crossOffset);
+    ctx.lineTo(closeCenterX - crossOffset, closeCenterY + crossOffset);
+    ctx.stroke();
+    ctx.restore();
 }
 
 function drawLivestockPopup() {
@@ -2285,7 +2682,16 @@ function drawLivestockPopup() {
     let counts = { male: 0, female: 0, goose: 0 };
     // 🟢 [出战限制] 只统计在水面的鸭子
     if (state.ducks) state.ducks.forEach(d => { if (!d.onField) return; if (d.type === 'goose') counts.goose++; else if (d.type === 'male') counts.male++; else if (d.type === 'female') counts.female++; });
-    let items = [ { icon: IMG.icon_duck_male, name: "公鸭", count: counts.male }, { icon: IMG.icon_duck_female, name: "母鸭", count: counts.female }, { icon: IMG.black_swan, name: "黑天鹅", count: counts.goose } ];
+    
+    // 🟢 [公鸭光环] 计算公鸭对母鸭的加成
+    const maleAuraBonus = Math.min(0.20, counts.male * 0.05); // 每只公鸭+5%，最高20%
+    const maleAuraPercent = Math.round(maleAuraBonus * 100);
+    
+    let items = [ 
+        { icon: IMG.icon_duck_male, name: "公鸭", count: counts.male, bonus: null },
+        { icon: IMG.icon_duck_female, name: "母鸭", count: counts.female, bonus: counts.male > 0 ? `+${maleAuraPercent}%` : null },
+        { icon: IMG.black_swan, name: "黑天鹅", count: counts.goose, bonus: null }
+    ];
     let itemW = 90, itemH = 120, gap = 10; let startX = popup.px + 15; let listY = popup.py + 80;
     items.forEach((it, i) => {
         let row = Math.floor(i / 3), col = i % 3; let ix = startX + col * (itemW + gap); let iy = listY + row * (itemH + gap);
@@ -2293,6 +2699,12 @@ function drawLivestockPopup() {
         if (it.icon && it.icon.complete) drawSafe(it.icon, ix + (itemW-50)/2, iy + 15, 50, 50);
         ctx.textAlign = 'center'; ctx.fillStyle = '#333'; ctx.font = "bold 14px Arial"; ctx.fillText(it.name, ix + itemW/2, iy + 80);
         ctx.fillStyle = it.warning ? '#D32F2F' : '#2196F3'; ctx.font = "14px Arial"; ctx.fillText(`${it.count} 只`, ix + itemW/2, iy + 100);
+        
+        // 🟢 [公鸭光环] 显示母鸭的产蛋加成
+        if (it.bonus) {
+            ctx.fillStyle = '#4CAF50'; ctx.font = "bold 11px Arial";
+            ctx.fillText(`产蛋效率${it.bonus}`, ix + itemW/2, iy + 115);
+        }
     });
 }
 
@@ -3187,7 +3599,7 @@ function drawBarnPopup() {
             
             // 简单的类型分类（可以根据实际需求扩展）
             if (state.barnFilter === 'money' && d.duckType === 'golden') return true;
-            if (state.barnFilter === 'control' && (d.duckType === 'cleaner' || d.duckType === 'filter')) return true;
+            if (state.barnFilter === 'control' && d.duckType === 'cleaner') return true;
             if (state.barnFilter === 'env' && (d.duckType === 'cold_resistant' || d.duckType === 'night')) return true;
             if (state.barnFilter === 'support' && (d.duckType === 'elder' || d.duckType === 'breeder')) return true;
             
@@ -3514,13 +3926,13 @@ function drawBarnPopup() {
 }
 
 /**
- * 🟢 [批次10] 绘制鸭子类型选择弹窗
+ * 🟢 重新设计买鸭子弹窗
  */
 function drawDuckTypeSelectPopup() {
     const layout = getDuckTypeSelectLayout();
     const popup = layout.popup;
     
-    // 绘制弹窗背景
+    // 🟢 使用统一的弹窗样式（drawPopupPanel）
     drawPopupPanel(popup.px, popup.py, popup.w, popup.h, "🦆 选择鸭子类型");
     
     // 🟢 [批次3] 过滤：从 ducks.json 读取全部 types，仅保留解锁条件满足的鸭
@@ -3549,6 +3961,8 @@ function drawDuckTypeSelectPopup() {
     
     state._duckTypeCards = [];
     const iconSize = Math.min(50, Math.floor(layout.cardW * 0.6));
+    const cardPadding = 10;
+    
     pageTypes.forEach((type, idx) => {
         const row = Math.floor(idx / layout.cols);
         const col = idx % layout.cols;
@@ -3557,46 +3971,66 @@ function drawDuckTypeSelectPopup() {
         let typeConfig = CONF.DUCK_TYPES[type];
 
         ctx.save();
-        // 卡片背景
-        ctx.fillStyle = '#F6F6F6';
+        
+        // 🟢 重新设计：使用更精致的卡片样式（渐变背景 + 阴影）
+        const cardGradient = ctx.createLinearGradient(cardX, cardY, cardX, cardY + layout.cardH);
+        cardGradient.addColorStop(0, 'rgba(255, 255, 255, 0.15)');
+        cardGradient.addColorStop(1, 'rgba(255, 255, 255, 0.08)');
+        ctx.fillStyle = cardGradient;
         ctx.beginPath();
-        ctx.roundRect(cardX, cardY, layout.cardW, layout.cardH, 14);
+        ctx.roundRect(cardX, cardY, layout.cardW, layout.cardH, 16);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(33,150,243,0.4)';
-        ctx.lineWidth = 1.5;
+        
+        // 边框（更明显）
+        ctx.strokeStyle = 'rgba(33, 150, 243, 0.5)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(cardX, cardY, layout.cardW, layout.cardH, 16);
         ctx.stroke();
+        
+        // 图标区域（带背景）
+        const iconBgSize = iconSize + 20;
+        const iconBgX = cardX + (layout.cardW - iconBgSize) / 2;
+        const iconBgY = cardY + cardPadding;
+        ctx.fillStyle = 'rgba(33, 150, 243, 0.1)';
+        ctx.beginPath();
+        ctx.roundRect(iconBgX, iconBgY, iconBgSize, iconBgSize, 12);
+        ctx.fill();
 
         // 图标
         if (typeConfig?.icon) {
             const iconKey = typeConfig.icon;
             const iconImg = IMG[iconKey] || (iconKey.startsWith('images/') ? require('./resources.js').IMG[iconKey.replace('images/', '').replace('.png', '')] : null);
             if (iconImg && iconImg.complete) {
-                drawSafe(iconImg, cardX + (layout.cardW - iconSize) / 2, cardY + 12, iconSize, iconSize);
+                drawSafe(iconImg, cardX + (layout.cardW - iconSize) / 2, cardY + cardPadding + 10, iconSize, iconSize);
             }
         }
 
         // 文字区域
-        const textYStart = cardY + iconSize + 26;
+        const textYStart = cardY + iconBgSize + cardPadding + 10;
         const duckName = typeConfig?.name || type;
 
         ctx.font = "bold 16px Arial";
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#2E3A59';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textBaseline = 'top';
         ctx.fillText(duckName, cardX + layout.cardW / 2, textYStart);
 
         ctx.font = "11px Arial";
-        ctx.fillStyle = '#5C6BC0';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
         const multipliers = typeConfig.multipliers || typeConfig;
         const eatSpeed = multipliers.eatSpeedMultiplier ?? typeConfig.eatSpeedMultiplier ?? 1.0;
         const income = multipliers.incomeMultiplier ?? typeConfig.incomeMultiplier ?? 1.0;
         const hunger = multipliers.hungerCostMultiplier ?? typeConfig.hungerCostMultiplier ?? 1.0;
         const desc = `吃速×${eatSpeed} 收益×${income} 维护×${hunger}`;
-        ctx.fillText(desc, cardX + layout.cardW / 2, textYStart + 18);
+        ctx.fillText(desc, cardX + layout.cardW / 2, textYStart + 20);
 
-        ctx.font = "bold 13px Arial";
-        ctx.fillStyle = '#4CAF50';
+        // 价格（使用更醒目的样式）
+        ctx.font = "bold 15px Arial";
+        ctx.fillStyle = '#FFD54F';
         const cost = state.duckPrice || CONF.DUCK_COST;
-        ctx.fillText(`¥${cost.toFixed(2)}`, cardX + layout.cardW / 2, textYStart + 34);
+        ctx.fillText(`¥${cost.toFixed(2)}`, cardX + layout.cardW / 2, textYStart + 38);
+        
         ctx.restore();
 
         state._duckTypeCards.push({
@@ -3605,99 +4039,71 @@ function drawDuckTypeSelectPopup() {
         });
     });
 
-    // 分页控件
+    // 🟢 重新设计分页控件（使用统一按钮样式）
     if (totalPages > 1) {
-        ctx.font = "12px Arial";
-        ctx.textAlign = 'center';
-        ctx.fillStyle = 'rgba(255,255,255,0.80)';
-        ctx.fillText(`${state.duckTypePage + 1}/${totalPages}`, popup.px + popup.w / 2, layout.prevButton.y + layout.prevButton.h / 2 + 1);
-
-        // 上一页 / 下一页按钮（复用统一按钮风格）
-        if (state.duckTypePage > 0) {
-            drawPrettyButton({ x: layout.prevButton.x, y: layout.prevButton.y, w: layout.prevButton.w, h: layout.prevButton.h, text: "上一页", colorType: 'gray', r: Math.floor(layout.prevButton.h / 2) });
-        }
-        if (state.duckTypePage < totalPages - 1) {
-            drawPrettyButton({ x: layout.nextButton.x, y: layout.nextButton.y, w: layout.nextButton.w, h: layout.nextButton.h, text: "下一页", colorType: 'gray', r: Math.floor(layout.nextButton.h / 2) });
-        }
-    }
-}
-
-/**
- * 🟢 [批次18] 绘制研究面板
- */
-function drawResearchPopup() {
-    const popup = getPopupLayout('research');
-    drawPopupPanel(popup.px, popup.py, popup.w, popup.h, "🔬 研究升级");
-    
-    if (!state.meta) {
-        state.meta = {
-            researchPoints: 0,
-            upgrades: {
-                startMoney: 0, duckweedCap: 0, overflowFine: 0,
-                barnCapacity: 0, sellPremium: 0, shopRefresh: 0
-            }
-        };
-    }
-    
-    // 显示研究点
-    ctx.font = "bold 18px Arial";
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#4CAF50';
-    ctx.fillText(`研究点: ${state.meta.researchPoints}`, popup.px + popup.w / 2, popup.py + 60);
-    
-    // 升级列表
-    const upgrades = [
-        { id: 'startMoney', name: '起始金币', desc: '每级+10起始金币', y: popup.py + 100 },
-        { id: 'duckweedCap', name: '浮萍上限', desc: '每级+50上限', y: popup.py + 150 },
-        { id: 'overflowFine', name: '水质污染罚款减免', desc: '每级-5%罚款', y: popup.py + 200 },
-        { id: 'barnCapacity', name: '鸭棚容量', desc: '每级+5容量', y: popup.py + 250 },
-        { id: 'sellPremium', name: '卖鸭溢价', desc: '每级+10%溢价(黄金段)', y: popup.py + 300 },
-        { id: 'shopRefresh', name: '商店刷新', desc: '解锁高级刷新', y: popup.py + 350 }
-    ];
-    
-    const costs = [1, 2, 3, 5, 8, 13, 21, 34, 55];
-    
-    upgrades.forEach((upgrade, idx) => {
-        const level = state.meta.upgrades[upgrade.id] || 0;
-        const cost = costs[Math.min(level, costs.length - 1)] || costs[costs.length - 1];
-        const canAfford = state.meta.researchPoints >= cost;
+        const { drawButton } = require('../components/components/Button.js');
+        const btnH = 36;
+        const btnW = 80;
+        const btnY = layout.prevButton.y;
+        const btnGap = 20;
+        const pageInfoX = popup.px + popup.w / 2;
         
-        // 升级信息
+        // 页码信息
         ctx.font = "14px Arial";
-        ctx.textAlign = 'left';
-        ctx.fillStyle = '#333';
-        ctx.fillText(`${upgrade.name} Lv.${level}`, popup.px + 20, upgrade.y);
-        ctx.font = "12px Arial";
-        ctx.fillStyle = '#666';
-        ctx.fillText(upgrade.desc, popup.px + 20, upgrade.y + 20);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        ctx.fillText(`${state.duckTypePage + 1}/${totalPages}`, pageInfoX, btnY + btnH / 2 + 2);
+
+        // 上一页按钮
+        if (state.duckTypePage > 0) {
+            const prevBtnX = pageInfoX - btnW - btnGap;
+            drawButton({
+                x: prevBtnX,
+                y: btnY,
+                w: btnW,
+                h: btnH,
+                text: "◀ 上一页",
+                variant: 'secondary',
+                state: 'normal',
+                fontSize: 13
+            });
+            
+            if (!state._duckTypePageButtons) state._duckTypePageButtons = [];
+            state._duckTypePageButtons.push({
+                type: 'prev',
+                rect: { x: prevBtnX, y: btnY, w: btnW, h: btnH }
+            });
+        }
         
-        // 购买按钮
-        const btnX = popup.px + popup.w - 120;
-        const btnY = upgrade.y - 10;
-        const btnW = 100;
-        const btnH = 35;
-        const btnColor = canAfford ? 'green' : 'gray';
-        drawPrettyButton({
-            x: btnX, y: btnY, w: btnW, h: btnH,
-            text: `升级 (${cost})`,
-            colorType: btnColor,
-            r: 8
-        });
-    });
-    
-    // 关闭按钮
-    const closeBtn = { x: popup.px + popup.w - 45, y: popup.py + 12, w: 30, h: 30 };
-    drawPrettyButton({
-        x: closeBtn.x, y: closeBtn.y, w: closeBtn.w, h: closeBtn.h,
-        text: "×",
-        colorType: 'blue', // 关闭按钮使用蓝色
-        r: 15
-    });
+        // 下一页按钮
+        if (state.duckTypePage < totalPages - 1) {
+            const nextBtnX = pageInfoX + btnGap;
+            drawButton({
+                x: nextBtnX,
+                y: btnY,
+                w: btnW,
+                h: btnH,
+                text: "下一页 ▶",
+                variant: 'secondary',
+                state: 'normal',
+                fontSize: 13
+            });
+            
+            if (!state._duckTypePageButtons) state._duckTypePageButtons = [];
+            state._duckTypePageButtons.push({
+                type: 'next',
+                rect: { x: nextBtnX, y: btnY, w: btnW, h: btnH }
+            });
+        }
+    }
 }
+
+// 🟢 [已删除] 研究系统已移除
+// drawResearchPopup() 函数已删除
 
 module.exports = {
     drawUI, drawTutorial, drawShop, drawTrail, drawNotifications,
-    drawGameOver, drawLevelUp, drawStart, drawPause, drawRankPopup, drawGuidePopup,
+    drawGameOver, drawLevelUp, drawStart, drawPause, drawSettingsModal, drawRankPopup, drawGuidePopup,
     drawButton, drawRoastPopup, drawComplexButton, drawStoryPopup,
     drawStyleButton, drawCapsuleButton, drawPrettyButton, drawLevelBadge, wrapText,
     drawWarehousePopup, drawLivestockPopup, drawBagPopup, drawDogPopup,
@@ -3710,8 +4116,7 @@ module.exports = {
     // ✅ [战术卡牌买鸭系统]
     drawShopTacticsPanel,
     drawShopDucksPanel,
-    // 🟢 [批次18] 研究面板
-    drawResearchPopup,
+    // 🟢 [已删除] 研究面板已移除
     // 🟢 [批次20] 调试面板
     drawDebugPanel,
     // 🟢 [批次21] 新手引导
@@ -3851,15 +4256,16 @@ function drawShopDucksPanel() {
     const tactics = levelConf.shopTactics || [];
     let selectedTactic = tactics.find(t => t.id === state.shopUI.selectedTacticId);
     
-    // ✅ [保底方案] 如果没有战术卡配置（前3关），使用默认鸭子列表
+    // ✅ [保底方案] 如果没有战术卡配置（前3关），使用关卡配置的 unlockDucks
     if (!selectedTactic) {
-        // 获取已解锁的鸭子类型作为保底选项
-        const unlockedTypes = state.unlockedDuckTypes || ['normal'];
+        // 🛑 [修复] 使用关卡配置的 unlockDucks，而不是 state.unlockedDuckTypes
+        // 因为 state.unlockedDuckTypes 可能在不同环境下不一致（模拟器vs真机）
+        const levelUnlockDucks = levelConf.unlockDucks || state.levelUnlockDucks || ['normal'];
         selectedTactic = {
             id: 'default',
             title: '基础选择',
             desc: '选择你的第一只鸭子',
-            ducks: unlockedTypes.slice(0, 6) // 最多显示6只
+            ducks: levelUnlockDucks.slice(0, 6) // 最多显示6只
         };
     }
     
@@ -3952,24 +4358,68 @@ function drawShopDucksPanel() {
     const endIdx = Math.min(duckList.length, startIdx + itemsPerPage);
     const pageDuckList = duckList.slice(startIdx, endIdx);
     
-    // 🟢 [分页按钮] 绘制分页控制按钮（如果有多页）
+    // 🟢 [分页按钮优化] 绘制美观的分页控制按钮（如果有多页）
     if (totalPages > 1) {
-        const btnH = 32;
-        const btnW = 60;
-        const btnY = popupY + popupH - footerHeight + 10;
-        const btnGap = 15;
+        const btnH = 36;
+        const btnW = 80;
+        const btnY = popupY + popupH - footerHeight + 8;
+        const btnGap = 20;
         const pageInfoX = popupX + popupW / 2;
         
         // 上一页按钮
-        const prevBtnX = pageInfoX - btnW - btnGap - 40;
+        const prevBtnX = pageInfoX - btnW - btnGap - 50;
         const canPrev = currentPage > 0;
-        drawPrettyButton({
-            x: prevBtnX, y: btnY, w: btnW, h: btnH,
-            text: '◀ 上一页',
-            colorType: canPrev ? 'blue' : 'gray',
-            r: btnH / 2,
-            disabled: !canPrev
-        });
+        
+        // 🟢 [美化] 使用更精致的按钮样式
+        ctx.save();
+        if (canPrev) {
+            // 阴影
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+            ctx.beginPath();
+            ctx.roundRect(prevBtnX + 2, btnY + 3, btnW, btnH, btnH / 2);
+            ctx.fill();
+            
+            // 渐变背景
+            const prevGrad = ctx.createLinearGradient(prevBtnX, btnY, prevBtnX, btnY + btnH);
+            prevGrad.addColorStop(0, '#64B5F6');
+            prevGrad.addColorStop(0.5, '#2196F3');
+            prevGrad.addColorStop(1, '#1976D2');
+            ctx.fillStyle = prevGrad;
+            ctx.beginPath();
+            ctx.roundRect(prevBtnX, btnY, btnW, btnH, btnH / 2);
+            ctx.fill();
+            
+            // 高光
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.beginPath();
+            ctx.roundRect(prevBtnX, btnY, btnW, btnH / 2, btnH / 2);
+            ctx.fill();
+            
+            // 边框
+            ctx.strokeStyle = '#1565C0';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            
+            // 文字
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = "bold 13px Arial";
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('◀ 上一页', prevBtnX + btnW / 2, btnY + btnH / 2);
+        } else {
+            // 禁用状态
+            ctx.fillStyle = 'rgba(189, 189, 189, 0.5)';
+            ctx.beginPath();
+            ctx.roundRect(prevBtnX, btnY, btnW, btnH, btnH / 2);
+            ctx.fill();
+            ctx.fillStyle = '#9E9E9E';
+            ctx.font = "13px Arial";
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('◀ 上一页', prevBtnX + btnW / 2, btnY + btnH / 2);
+        }
+        ctx.restore();
+        
         if (canPrev) {
             state._shopHitAreas.push({
                 type: 'prevPage',
@@ -3981,22 +4431,80 @@ function drawShopDucksPanel() {
             });
         }
         
-        // 页码信息
-        ctx.font = "14px Arial";
+        // 🟢 [美化] 页码信息 - 使用更精致的样式
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.font = "bold 14px Arial";
         ctx.textAlign = 'center';
-        ctx.fillStyle = '#666';
-        ctx.fillText(`${currentPage + 1}/${totalPages}`, pageInfoX, btnY + btnH / 2 + 4);
+        ctx.textBaseline = 'middle';
+        // 背景圆角矩形
+        const pageInfoW = 50;
+        const pageInfoH = 28;
+        ctx.beginPath();
+        ctx.roundRect(pageInfoX - pageInfoW/2, btnY + (btnH - pageInfoH)/2, pageInfoW, pageInfoH, 14);
+        ctx.fill();
+        // 边框
+        ctx.strokeStyle = 'rgba(33, 150, 243, 0.3)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        // 文字
+        ctx.fillStyle = '#2196F3';
+        ctx.fillText(`${currentPage + 1}/${totalPages}`, pageInfoX, btnY + btnH / 2);
+        ctx.restore();
         
         // 下一页按钮
-        const nextBtnX = pageInfoX + 40;
+        const nextBtnX = pageInfoX + 50;
         const canNext = currentPage < totalPages - 1;
-        drawPrettyButton({
-            x: nextBtnX, y: btnY, w: btnW, h: btnH,
-            text: '下一页 ▶',
-            colorType: canNext ? 'blue' : 'gray',
-            r: btnH / 2,
-            disabled: !canNext
-        });
+        
+        ctx.save();
+        if (canNext) {
+            // 阴影
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+            ctx.beginPath();
+            ctx.roundRect(nextBtnX + 2, btnY + 3, btnW, btnH, btnH / 2);
+            ctx.fill();
+            
+            // 渐变背景
+            const nextGrad = ctx.createLinearGradient(nextBtnX, btnY, nextBtnX, btnY + btnH);
+            nextGrad.addColorStop(0, '#64B5F6');
+            nextGrad.addColorStop(0.5, '#2196F3');
+            nextGrad.addColorStop(1, '#1976D2');
+            ctx.fillStyle = nextGrad;
+            ctx.beginPath();
+            ctx.roundRect(nextBtnX, btnY, btnW, btnH, btnH / 2);
+            ctx.fill();
+            
+            // 高光
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.beginPath();
+            ctx.roundRect(nextBtnX, btnY, btnW, btnH / 2, btnH / 2);
+            ctx.fill();
+            
+            // 边框
+            ctx.strokeStyle = '#1565C0';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            
+            // 文字
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = "bold 13px Arial";
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('下一页 ▶', nextBtnX + btnW / 2, btnY + btnH / 2);
+        } else {
+            // 禁用状态
+            ctx.fillStyle = 'rgba(189, 189, 189, 0.5)';
+            ctx.beginPath();
+            ctx.roundRect(nextBtnX, btnY, btnW, btnH, btnH / 2);
+            ctx.fill();
+            ctx.fillStyle = '#9E9E9E';
+            ctx.font = "13px Arial";
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('下一页 ▶', nextBtnX + btnW / 2, btnY + btnH / 2);
+        }
+        ctx.restore();
+        
         if (canNext) {
             state._shopHitAreas.push({
                 type: 'nextPage',
@@ -4041,16 +4549,30 @@ function drawShopDucksPanel() {
         const duckSprite = (IMG && IMG.duckSprites && typeof IMG.duckSprites === 'object' && duckId) 
             ? IMG.duckSprites[duckId] 
             : null;
-        if (duckSprite && duckSprite.complete) {
+        if (duckSprite && duckSprite.complete && duckSprite.width > 0 && duckSprite.height > 0) {
             drawSafe(duckSprite, iconX, iconY, iconSize, iconSize);
         } else {
-            // 如果没有 sprite，尝试使用 icon
-            const iconPath = duckConfig.icon || duckConfig.sprite;
-            if (iconPath) {
-                const iconKey = iconPath.replace('images/', '').replace('.png', '').replace('/', '_');
-                if (IMG && IMG[iconKey] && IMG[iconKey].complete) {
-                    drawSafe(IMG[iconKey], iconX, iconY, iconSize, iconSize);
-                }
+            // 🛑 [修复图片加载] 如果 sprite 不存在或加载失败，使用默认普通鸭图片
+            const fallbackSprite = IMG.duckSprites && IMG.duckSprites['normal'] 
+                ? IMG.duckSprites['normal'] 
+                : (IMG.duck || null);
+            if (fallbackSprite && fallbackSprite.complete && fallbackSprite.width > 0 && fallbackSprite.height > 0) {
+                drawSafe(fallbackSprite, iconX, iconY, iconSize, iconSize);
+            } else {
+                // 如果连默认图片都没有，绘制占位符
+                ctx.fillStyle = canBuy ? '#E0E0E0' : '#BDBDBD';
+                ctx.beginPath();
+                ctx.roundRect(iconX, iconY, iconSize, iconSize, 8);
+                ctx.fill();
+                ctx.strokeStyle = canBuy ? '#999' : '#666';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                // 绘制问号
+                ctx.fillStyle = canBuy ? '#999' : '#666';
+                ctx.font = 'bold 20px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('?', iconX + iconSize / 2, iconY + iconSize / 2);
             }
         }
         
@@ -4180,7 +4702,7 @@ function drawShopDucksPanel() {
                             (currentFrame - lastBuySuccess.timestamp) < 120; // 2秒内（120帧）
         
         if (isJustBought) {
-            // 🟢 [购买成功提示优化] 添加动画效果和购买计数，让连续购买更明显
+            // 🟢 [购买成功提示优化] 显示在卡片上方，避免被遮挡
             const timeSinceBuy = currentFrame - lastBuySuccess.timestamp;
             const buyCount = lastBuySuccess.count || 1;
             
@@ -4189,24 +4711,45 @@ function drawShopDucksPanel() {
             const scale = 0.8 + 0.2 * Math.sin(animProgress * Math.PI);  // 0.8-1.0 缩放
             const alpha = timeSinceBuy < 30 ? 1.0 : Math.max(0.3, 1.0 - (timeSinceBuy - 30) / 90);  // 淡出
             
-            // 随机位置偏移（每次购买稍微错位，让用户知道是新提示）
-            const offsetX = lastBuySuccess.offsetX || (Math.random() * 20 - 10);  // -10到10像素
-            const offsetY = lastBuySuccess.offsetY || (Math.random() * 10 - 5);   // -5到5像素
+            // 显示在卡片图标上方，避免被按钮遮挡
+            const tipY = itemY + 15; // 在图标上方显示
+            const tipX = itemX + itemW / 2;
             
             ctx.save();
             
             // 应用透明度和变换
             ctx.globalAlpha = alpha;
-            ctx.translate(itemX + itemW / 2 + offsetX, btnY - 5 + offsetY);
+            ctx.translate(tipX, tipY);
             ctx.scale(scale, scale);
             
-            // 绘制背景（让文字更清晰）
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-            ctx.fillRect(-35, -10, 70, 18);
+            // 绘制背景（带圆角和阴影，更美观）
+            const bgW = 90;
+            const bgH = 24;
+            const bgR = 12;
+            
+            // 阴影
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+            ctx.beginPath();
+            ctx.roundRect(-bgW/2 + 1, -bgH/2 + 2, bgW, bgH, bgR);
+            ctx.fill();
+            
+            // 背景渐变
+            const bgGrad = ctx.createLinearGradient(-bgW/2, -bgH/2, -bgW/2, bgH/2);
+            bgGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+            bgGrad.addColorStop(1, 'rgba(240, 255, 240, 0.95)');
+            ctx.fillStyle = bgGrad;
+            ctx.beginPath();
+            ctx.roundRect(-bgW/2, -bgH/2, bgW, bgH, bgR);
+            ctx.fill();
+            
+            // 边框
+            ctx.strokeStyle = '#4CAF50';
+            ctx.lineWidth = 2;
+            ctx.stroke();
             
             // 绘制文字
             ctx.fillStyle = '#4CAF50';
-            ctx.font = "bold 13px Arial";
+            ctx.font = "bold 14px Arial";
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             
@@ -4484,8 +5027,13 @@ function drawDexPopup() {
 /**
  * 🟢 [批次23] 绘制任务面板
  */
+/**
+ * 🟢 重新设计每日任务弹窗
+ */
 function drawQuestsPopup() {
     const popup = getPopupLayout('quests');
+    
+    // 🟢 使用统一的弹窗样式（drawPopupPanel）
     drawPopupPanel(popup.px, popup.py, popup.w, popup.h, "📋 每日任务");
     
     if (!state.quests) {
@@ -4507,54 +5055,120 @@ function drawQuestsPopup() {
         state.quests.claimed = {};
     }
     
-    let y = popup.py + 60;
+    // 🟢 重新设计：使用更精致的任务卡片样式
+    const contentStartY = popup.py + 80;
+    const itemHeight = 90;
+    const itemGap = 12;
+    const paddingX = 20;
+    const paddingY = 10;
+    
+    state._questButtons = [];
+    
     state.quests.daily.forEach((quest, idx) => {
         const progress = state.quests.progress[quest.id] || 0;
         const completed = progress >= quest.target;
         const claimed = state.quests.claimed[quest.id] || false;
+        const progressPercent = Math.min(100, (progress / quest.target) * 100);
         
-        // 任务背景
-        ctx.fillStyle = completed ? '#E8F5E9' : '#FFF3E0';
+        const itemY = contentStartY + idx * (itemHeight + itemGap);
+        const itemW = popup.w - paddingX * 2;
+        
+        ctx.save();
+        
+        // 🟢 任务卡片背景（渐变）
+        const cardGradient = ctx.createLinearGradient(popup.px + paddingX, itemY, popup.px + paddingX, itemY + itemHeight);
+        if (completed) {
+            cardGradient.addColorStop(0, 'rgba(76, 175, 80, 0.15)');
+            cardGradient.addColorStop(1, 'rgba(76, 175, 80, 0.08)');
+        } else {
+            cardGradient.addColorStop(0, 'rgba(255, 255, 255, 0.12)');
+            cardGradient.addColorStop(1, 'rgba(255, 255, 255, 0.06)');
+        }
+        ctx.fillStyle = cardGradient;
         ctx.beginPath();
-        ctx.roundRect(popup.px + 20, y, popup.w - 40, 70, 8);
+        ctx.roundRect(popup.px + paddingX, itemY, itemW, itemHeight, 16);
         ctx.fill();
-        ctx.strokeStyle = completed ? '#4CAF50' : '#FF9800';
+        
+        // 边框
+        ctx.strokeStyle = completed ? 'rgba(76, 175, 80, 0.4)' : 'rgba(255, 255, 255, 0.2)';
         ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(popup.px + paddingX, itemY, itemW, itemHeight, 16);
         ctx.stroke();
         
         // 任务描述
-        ctx.font = "14px Arial";
+        ctx.font = "bold 16px Arial";
         ctx.textAlign = 'left';
-        ctx.fillStyle = '#333';
-        ctx.fillText(quest.desc, popup.px + 30, y + 20);
+        ctx.fillStyle = completed ? '#4CAF50' : '#FFFFFF';
+        ctx.textBaseline = 'top';
+        ctx.fillText(quest.desc, popup.px + paddingX + 15, itemY + 15);
         
-        // 进度
+        // 进度条背景
+        const progressBarX = popup.px + paddingX + 15;
+        const progressBarY = itemY + 45;
+        const progressBarW = itemW - 30 - (claimed ? 0 : 90);
+        const progressBarH = 8;
+        const progressBarRadius = 4;
+        
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+        ctx.beginPath();
+        ctx.roundRect(progressBarX, progressBarY, progressBarW, progressBarH, progressBarRadius);
+        ctx.fill();
+        
+        // 进度条填充
+        const progressGradient = ctx.createLinearGradient(progressBarX, progressBarY, progressBarX, progressBarY + progressBarH);
+        if (completed) {
+            progressGradient.addColorStop(0, '#66BB6A');
+            progressGradient.addColorStop(1, '#4CAF50');
+        } else {
+            progressGradient.addColorStop(0, '#FFD54F');
+            progressGradient.addColorStop(1, '#FFB300');
+        }
+        ctx.fillStyle = progressGradient;
+        ctx.beginPath();
+        ctx.roundRect(progressBarX, progressBarY, progressBarW * (progressPercent / 100), progressBarH, progressBarRadius);
+        ctx.fill();
+        
+        // 进度文字
         ctx.font = "12px Arial";
-        ctx.fillStyle = '#666';
-        ctx.fillText(`进度: ${progress}/${quest.target}`, popup.px + 30, y + 40);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+        ctx.fillText(`${progress}/${quest.target}`, progressBarX, progressBarY + progressBarH + 5);
         
         // 奖励和领取按钮
         if (completed && !claimed) {
-            const claimBtn = { x: popup.px + popup.w - 100, y: y + 10, w: 70, h: 30 };
-            drawPrettyButton({
-                x: claimBtn.x, y: claimBtn.y, w: claimBtn.w, h: claimBtn.h,
+            const claimBtn = { 
+                x: popup.px + popup.w - paddingX - 80, 
+                y: itemY + (itemHeight - 36) / 2, 
+                w: 70, 
+                h: 36 
+            };
+            
+            // 🟢 使用统一的按钮样式
+            const { drawButton } = require('../components/components/Button.js');
+            drawButton({
+                x: claimBtn.x,
+                y: claimBtn.y,
+                w: claimBtn.w,
+                h: claimBtn.h,
                 text: "领取",
-                colorType: 'green',
-                r: 8
+                variant: 'primary',
+                state: 'normal',
+                fontSize: 14
+            });
+            
+            state._questButtons.push({
+                questId: quest.id,
+                rect: claimBtn
             });
         } else if (claimed) {
             ctx.font = "12px Arial";
             ctx.textAlign = 'right';
             ctx.fillStyle = '#4CAF50';
-            ctx.fillText("✅ 已领取", popup.px + popup.w - 30, y + 30);
+            ctx.fillText("✅ 已领取", popup.px + popup.w - paddingX - 15, itemY + itemHeight / 2);
         }
         
-        y += 80;
+        ctx.restore();
     });
-    
-    // 关闭按钮
-    const closeBtn = { x: popup.px + popup.w - 45, y: popup.py + 12, w: 30, h: 30 };
-    drawPrettyButton({ x: closeBtn.x, y: closeBtn.y, w: closeBtn.w, h: closeBtn.h, text: "×", colorType: 'blue', r: 15 }); // 关闭按钮使用蓝色
 }
 
 /**
@@ -4733,4 +5347,71 @@ function drawDebugPanel() {
     // 关闭按钮
     const closeBtn = { x: popup.px + popup.w - 45, y: popup.py + 12, w: 30, h: 30 };
     drawPrettyButton({ x: closeBtn.x, y: closeBtn.y, w: closeBtn.w, h: closeBtn.h, text: "×", colorType: 'blue', r: 15 }); // 关闭按钮使用蓝色
+}
+
+/**
+ * 🎨 [深度UI优化] 绘制情报带 UI (Ticker)
+ * 在屏幕顶部（Top Bar 下方）绘制一个半透明黑底的长条
+ */
+function drawTickerUI() {
+    if (!state.ticker || !state.ticker.current) return;
+    
+    const hud = getTopHudLayout();
+    const topBar = hud.topBar;
+    // 🛑 [修复重叠] 调整位置：检查跑马灯是否显示，动态调整位置
+    const { topOffset } = require('./env.js');
+    let tickerY;
+    if (state._tipsMarquee && state._tipsMarquee.currentText) {
+        // 如果跑马灯显示，ticker在跑马灯下方
+        const marqueeY = topOffset + hud.topHeight + 15;
+        const marqueeH = 24;
+        tickerY = marqueeY + marqueeH + 8; // 跑马灯下方8px间距
+    } else {
+        // 如果跑马灯不显示，ticker紧贴顶部栏下方
+        tickerY = topBar.y + topBar.h + 4; // Top Bar 下方4px
+    }
+    const tickerH = 28;
+    const tickerW = screenWidth - 40;
+    const tickerX = 20;
+    
+    // 半透明黑底
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.beginPath();
+    ctx.roundRect(tickerX, tickerY, tickerW, tickerH, 8);
+    ctx.fill();
+    
+    // 根据类型设置文字颜色
+    const typeColors = {
+        'critical': '#F44336',  // 红色
+        'money': '#FFD54F',     // 黄色/金色
+        'env': '#2196F3',       // 蓝色
+        'info': '#FFFFFF'       // 白色
+    };
+    
+    const textColor = typeColors[state.ticker.current.type] || '#FFFFFF';
+    
+    // 淡入淡出动画（基于显示时间）
+    const progress = state.ticker.current.duration > 0 
+        ? Math.min(1, state.ticker.timer / state.ticker.current.duration)
+        : 1;
+    const fadeIn = Math.min(1, progress * 10); // 前10%淡入
+    const fadeOut = progress > 0.9 ? (1 - progress) * 10 : 1; // 后10%淡出
+    const alpha = Math.min(fadeIn, fadeOut);
+    
+    ctx.globalAlpha = alpha;
+    ctx.font = '14px Arial';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = textColor;
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+    ctx.lineWidth = 2;
+    
+    // 绘制文本（居中）
+    const textX = tickerX + 12;
+    const textY = tickerY + tickerH / 2;
+    ctx.strokeText(state.ticker.current.text, textX, textY);
+    ctx.fillText(state.ticker.current.text, textX, textY);
+    
+    ctx.restore();
 }

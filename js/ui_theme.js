@@ -5,10 +5,10 @@
 
 // ===== 颜色系统 =====
 const UI_COLORS = {
-    // 背景色
-    uiBg: 'rgba(0,0,0,0.55)',           // 遮罩背景
-    uiPanel: 'rgba(255,255,255,0.18)',   // 面板背景（玻璃效果）
-    uiPanelDark: 'rgba(0,0,0,0.28)',    // 面板暗部
+    // 背景色（🟢 透明度降低50%）
+    uiBg: 'rgba(0,0,0,0.275)',           // 遮罩背景（0.55 * 0.5 = 0.275）
+    uiPanel: 'rgba(255,255,255,0.09)',   // 面板背景（玻璃效果，0.18 * 0.5 = 0.09）
+    uiPanelDark: 'rgba(0,0,0,0.14)',    // 面板暗部（0.28 * 0.5 = 0.14）
     
     // 边框和描边
     uiStroke: 'rgba(255,255,255,0.18)',  // 边框
@@ -26,15 +26,15 @@ const UI_COLORS = {
     uiWarning: '#FF9800',                // 警告色（橙色）
     uiInfo: '#2196F3',                   // 信息色（蓝色）
     
-    // 按钮颜色（主按钮）
+    // 按钮颜色（主按钮）- 蓝色主题（与编辑器预览一致）
     btnPrimary: {
-        gradTop: '#7FCFA3',
-        gradMid: '#4FAF7A',
-        gradBot: '#3A8F63',
-        stroke: '#2E7D32',
+        gradTop: '#4FC3F7',
+        gradMid: '#29B6F6',
+        gradBot: '#0288D1',
+        stroke: '#0277BD',
         highlight: 'rgba(255,255,255,0.26)',
         shadow: 'rgba(0,0,0,0.18)',
-        text: '#F3F0E6'
+        text: '#FFFFFF'
     },
     // 按钮颜色（次按钮）
     btnSecondary: {
@@ -46,15 +46,15 @@ const UI_COLORS = {
         shadow: 'rgba(0,0,0,0.18)',
         text: '#F3F0E6'
     },
-    // 按钮颜色（危险按钮）
+    // 按钮颜色（危险按钮）- 金黄色（根据设计文档：主色用于警告/危险操作）
     btnDanger: {
-        gradTop: '#EF5350',
-        gradMid: '#E53935',
-        gradBot: '#C62828',
-        stroke: '#B71C1C',
-        highlight: 'rgba(255,255,255,0.30)',
-        shadow: 'rgba(0,0,0,0.18)',
-        text: '#FFFFFF'
+        gradTop: '#FFD54F',  // 亮金黄
+        gradMid: '#FFC107',  // 中金黄
+        gradBot: '#FFB300',  // 深金黄
+        stroke: '#FF8F00',   // 边框色
+        highlight: 'rgba(255,255,255,0.50)',
+        shadow: 'rgba(255,193,7,0.25)',  // 金黄色外发光
+        text: '#FFFFFF'  // 白色文字（不要投影）
     },
     // 按钮颜色（禁用）
     btnDisabled: {

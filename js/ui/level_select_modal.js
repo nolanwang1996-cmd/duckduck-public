@@ -1,14 +1,15 @@
 /**
  * 🎮 关卡选择弹窗
  * 指令 8.3：锁定态/解锁态/奖励预览，网格展示，每屏12个，支持翻页
+ * 🎨 使用新的 Modal 组件系统重构
  */
 const { screenWidth, screenHeight, ctx } = require('../env.js');
 const { state } = require('../model.js');
 const { IMG } = require('../resources.js');
 const { drawText, drawSafe } = require('../utils.js');
-const { drawButton } = require('../ui_primitives.js');
+const { drawButton } = require('../../components/components/Button.js');
 const { UI_COLORS, UI_FONTS } = require('../ui_theme.js');
-const { drawModalPanel } = require('./modal_panel.js');
+const { drawModal } = require('../../components/components/Modal.js');
 const { getLevelsFresh } = require('../levels_config.js');
 const { enterLevel, saveGame } = require('../logic.js');
 const { gotoScreen } = require('../screen_router.js');
@@ -61,11 +62,6 @@ function drawLevelSelectModal() {
     const modal = state.modal;
     if (!modal || modal.type !== 'levelSelect') return;
     
-    const modalW = screenWidth * 0.9;
-    const modalH = screenHeight * 0.75;
-    const modalX = (screenWidth - modalW) / 2;
-    const modalY = (screenHeight - modalH) / 2;
-    
     const LEVELS_FRESH = getLevelsFresh();
     if (!LEVELS_FRESH || LEVELS_FRESH.length === 0) return;
     
@@ -73,71 +69,66 @@ function drawLevelSelectModal() {
     const currentPage = modal.payload?.page || 0;
     const totalPages = Math.ceil(LEVELS_FRESH.length / LEVELS_PER_PAGE);
     
-    // 绘制通用面板 - 🟢 不在这里绘制翻页按钮，后面自己绘制
-    const { content, buttons } = drawModalPanel(
-        { x: modalX, y: modalY, w: modalW, h: modalH },
-        null,
-        {
-            showClose: true,
-            showMask: true,
-            modalId: 'levelSelect',
-            buttons: [] // 🟢 不在这里绘制，后面自己绘制
-        }
-    );
-    
-    // 计算当前页的关卡范围
-    const startIdx = currentPage * LEVELS_PER_PAGE;
-    const endIdx = Math.min(startIdx + LEVELS_PER_PAGE, LEVELS_FRESH.length);
-    const levelsOnPage = LEVELS_FRESH.slice(startIdx, endIdx);
-    
-    // 关卡卡片尺寸
-    const cardGap = 12;
-    const cardW = (content.w - cardGap * (COLUMNS - 1)) / COLUMNS;
-    const cardH = (content.h - 60 - cardGap * (ROWS - 1)) / ROWS; // 60 为页码区域高度
-    
-    // 绘制关卡卡片
-    levelsOnPage.forEach((level, idx) => {
-        const globalIdx = startIdx + idx;
-        const row = Math.floor(idx / COLUMNS);
-        const col = idx % COLUMNS;
-        
-        const cardX = content.x + col * (cardW + cardGap);
-        const cardY = content.y + row * (cardH + cardGap);
-        
-        drawLevelCard(cardX, cardY, cardW, cardH, level, globalIdx);
+    // 使用新的 Modal 组件
+    const modalInfo = drawModal({
+        id: 'levelSelect',
+        title: '',
+        width: screenWidth * 0.9,
+        height: screenHeight * 0.75,
+        showClose: true,
+        showMask: true,
+        animationProgress: 1,
+        renderContent: (contentRect) => {
+            // 计算当前页的关卡范围
+            const startIdx = currentPage * LEVELS_PER_PAGE;
+            const endIdx = Math.min(startIdx + LEVELS_PER_PAGE, LEVELS_FRESH.length);
+            const levelsOnPage = LEVELS_FRESH.slice(startIdx, endIdx);
+            
+            // 关卡卡片尺寸
+            const cardGap = 12;
+            const cardW = (contentRect.w - cardGap * (COLUMNS - 1)) / COLUMNS;
+            const cardH = (contentRect.h - 60 - cardGap * (ROWS - 1)) / ROWS; // 60 为页码区域高度
+            
+            // 绘制关卡卡片
+            levelsOnPage.forEach((level, idx) => {
+                const globalIdx = startIdx + idx;
+                const row = Math.floor(idx / COLUMNS);
+                const col = idx % COLUMNS;
+                
+                const cardX = contentRect.x + col * (cardW + cardGap);
+                const cardY = contentRect.y + row * (cardH + cardGap);
+                
+                drawLevelCard(cardX, cardY, cardW, cardH, level, globalIdx);
+            });
+            
+            // 绘制页码和翻页按钮
+            if (totalPages > 1) {
+                const pageText = `${currentPage + 1} / ${totalPages}`;
+                const pageY = contentRect.y + contentRect.h - 50;
+                drawText(pageText, contentRect.x + contentRect.w / 2, pageY, 
+                         UI_FONTS.fontSmall, UI_COLORS.uiTextMuted);
+            }
+        },
+        buttons: totalPages > 1 ? [
+            ...(currentPage > 0 ? [{
+                text: '上一页',
+                variant: 'secondary',
+                onClick: () => {
+                    modal.payload.page = currentPage - 1;
+                }
+            }] : []),
+            ...(currentPage < totalPages - 1 ? [{
+                text: '下一页',
+                variant: 'secondary',
+                onClick: () => {
+                    modal.payload.page = currentPage + 1;
+                }
+            }] : [])
+        ] : []
     });
     
-    // 绘制页码和翻页按钮 - 🟢 如果没有上一页，就不显示
-    if (totalPages > 1) {
-        const pageText = `${currentPage + 1} / ${totalPages}`;
-        const pageY = content.y + content.h + 20;
-        drawText(pageText, modalX + modalW / 2, pageY, 
-                 UI_FONTS.fontSmall, UI_COLORS.uiTextMuted);
-        
-        // 🟢 翻页按钮：如果没有上一页，就不显示
-        const buttonY = modalY + modalH - 70;
-        const buttonW = (modalW - 40 - 15) / 2;
-        const buttonH = 50;
-        
-        // 上一页按钮（只在有上一页时显示）
-        if (currentPage > 0) {
-            const prevBtnX = modalX + 20;
-            drawButton(prevBtnX, buttonY, buttonW, buttonH, 'normal', 'secondary', {
-                text: '上一页',
-                scale: 1.0
-            });
-        }
-        
-        // 下一页按钮
-        if (currentPage < totalPages - 1) {
-            // 🟢 如果没有上一页，下一页按钮居中显示
-            const nextBtnX = currentPage > 0 ? (modalX + 20 + buttonW + 15) : (modalX + (modalW - buttonW) / 2);
-            drawButton(nextBtnX, buttonY, buttonW, buttonH, 'normal', 'secondary', {
-                text: '下一页',
-                scale: 1.0
-            });
-        }
-    }
+    // 存储模态框信息用于点击检测
+    state._levelSelectModalInfo = modalInfo;
 }
 
 /**
@@ -300,63 +291,50 @@ function handleLevelSelectClick(x, y) {
     const modal = state.modal;
     if (!modal || modal.type !== 'levelSelect') return false;
     
-    const modalW = screenWidth * 0.9;
-    const modalH = screenHeight * 0.75;
-    const modalX = (screenWidth - modalW) / 2;
-    const modalY = (screenHeight - modalH) / 2;
+    const modalInfo = state._levelSelectModalInfo;
+    if (!modalInfo) return false;
     
     const LEVELS_FRESH = getLevelsFresh();
     if (!LEVELS_FRESH || LEVELS_FRESH.length === 0) return false;
     
     // 关闭按钮
-    const closeSize = 34;
-    const closeX = modalX + modalW - closeSize - 10;
-    const closeY = modalY + 10;
-    if (x >= closeX && x <= closeX + closeSize && y >= closeY && y <= closeY + closeSize) {
-        AUDIO.play('btn');
-        const modalManager = require('./modal_manager.js');
-        modalManager.close();
-        return true;
+    if (modalInfo.closeButtonRect) {
+        const { x: closeX, y: closeY, w: closeW, h: closeH } = modalInfo.closeButtonRect;
+        if (x >= closeX && x <= closeX + closeW && y >= closeY && y <= closeY + closeH) {
+            AUDIO.play('btn');
+            const modalManager = require('./modal_manager.js');
+            modalManager.close();
+            return true;
+        }
     }
     
     // 点击遮罩关闭
-    if (x < modalX || x > modalX + modalW || y < modalY || y > modalY + modalH) {
-        AUDIO.play('btn');
-        const modalManager = require('./modal_manager.js');
-        modalManager.close();
-        return true;
+    if (modalInfo.rect) {
+        const { x: modalX, y: modalY, w: modalW, h: modalH } = modalInfo.rect;
+        if (x < modalX || x > modalX + modalW || y < modalY || y > modalY + modalH) {
+            AUDIO.play('btn');
+            const modalManager = require('./modal_manager.js');
+            modalManager.close();
+            return true;
+        }
     }
     
-    // 翻页按钮 - 🟢 如果没有上一页，就不显示
+    // 翻页按钮
     const currentPage = modal.payload?.page || 0;
     const totalPages = Math.ceil(LEVELS_FRESH.length / LEVELS_PER_PAGE);
-    const contentY = modalY + 60;
-    const contentH = modalH - 60 - (totalPages > 1 ? 80 : 0);
     
-    if (totalPages > 1) {
-        const buttonY = modalY + modalH - 70;
-        const buttonW = (modalW - 40 - 15) / 2;
-        
-        // 上一页 - 🟢 只在有上一页时显示
-        if (currentPage > 0) {
-            const prevBtnX = modalX + 20;
-            if (x >= prevBtnX && x <= prevBtnX + buttonW && y >= buttonY && y <= buttonY + 50) {
+    if (totalPages > 1 && modalInfo.buttonRects) {
+        modalInfo.buttonRects.forEach(({ button, rect }) => {
+            if (x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h) {
                 AUDIO.play('btn');
-                modal.payload.page = currentPage - 1;
+                if (button.text === '上一页') {
+                    modal.payload.page = currentPage - 1;
+                } else if (button.text === '下一页') {
+                    modal.payload.page = currentPage + 1;
+                }
                 return true;
             }
-        }
-        
-        // 下一页
-        if (currentPage < totalPages - 1) {
-            // 🟢 如果没有上一页，下一页按钮居中显示
-            const nextBtnX = currentPage > 0 ? (modalX + 20 + buttonW + 15) : (modalX + (modalW - buttonW) / 2);
-            if (x >= nextBtnX && x <= nextBtnX + buttonW && y >= buttonY && y <= buttonY + 50) {
-                AUDIO.play('btn');
-                modal.payload.page = currentPage + 1;
-                return true;
-            }
-        }
+        });
     }
     
     // 关卡卡片点击
@@ -364,47 +342,49 @@ function handleLevelSelectClick(x, y) {
     const endIdx = Math.min(startIdx + LEVELS_PER_PAGE, LEVELS_FRESH.length);
     const levelsOnPage = LEVELS_FRESH.slice(startIdx, endIdx);
     
-    const contentX = modalX + 20;
-    const cardGap = 12;
-    const cardW = ((modalW - 40) - cardGap * (COLUMNS - 1)) / COLUMNS;
-    const cardH = (contentH - cardGap * (ROWS - 1)) / ROWS;
-    
-    for (let idx = 0; idx < levelsOnPage.length; idx++) {
-        const globalIdx = startIdx + idx;
-        const level = levelsOnPage[idx];
-        const row = Math.floor(idx / COLUMNS);
-        const col = idx % COLUMNS;
+    if (modalInfo.contentRect) {
+        const { x: contentX, y: contentY, w: contentW, h: contentH } = modalInfo.contentRect;
+        const cardGap = 12;
+        const cardW = (contentW - cardGap * (COLUMNS - 1)) / COLUMNS;
+        const cardH = (contentH - 60 - cardGap * (ROWS - 1)) / ROWS;
         
-        const cardX = contentX + col * (cardW + cardGap);
-        const cardY = contentY + row * (cardH + cardGap);
-        
-        // 检查是否点击了卡片
-        if (x >= cardX && x <= cardX + cardW && y >= cardY && y <= cardY + cardH) {
-            const highestUnlocked = state.levelIndex !== undefined ? state.levelIndex : 0;
-            const isUnlocked = globalIdx <= highestUnlocked || globalIdx === 0;
+        for (let idx = 0; idx < levelsOnPage.length; idx++) {
+            const globalIdx = startIdx + idx;
+            const level = levelsOnPage[idx];
+            const row = Math.floor(idx / COLUMNS);
+            const col = idx % COLUMNS;
             
-            if (isUnlocked) {
-                // 检查是否点击了"进入"按钮
-                const btnY = cardY + cardH - 35;
-                const btnH = 28;
-                if (y >= btnY && y <= btnY + btnH) {
-                    AUDIO.play('btn');
-                    const modalManager = require('./modal_manager.js');
-                    modalManager.close();
-                    
-                    // 进入关卡
-                    enterLevel(globalIdx, true);
-                    
-                    // 🟢 [指令8.3] 写入 state.progress.currentLevel 持久化
-                    if (!state.progress) state.progress = {};
-                    state.progress.currentLevel = globalIdx;
-                    saveGame();
-                    
-                    gotoScreen('game');
-                    return true;
+            const cardX = contentX + col * (cardW + cardGap);
+            const cardY = contentY + row * (cardH + cardGap);
+            
+            // 检查是否点击了卡片
+            if (x >= cardX && x <= cardX + cardW && y >= cardY && y <= cardY + cardH) {
+                const highestUnlocked = state.levelIndex !== undefined ? state.levelIndex : 0;
+                const isUnlocked = globalIdx <= highestUnlocked || globalIdx === 0;
+                
+                if (isUnlocked) {
+                    // 检查是否点击了"进入"按钮
+                    const btnY = cardY + cardH - 35;
+                    const btnH = 28;
+                    if (y >= btnY && y <= btnY + btnH) {
+                        AUDIO.play('btn');
+                        const modalManager = require('./modal_manager.js');
+                        modalManager.close();
+                        
+                        // 进入关卡
+                        enterLevel(globalIdx, true);
+                        
+                        // 🟢 [指令8.3] 写入 state.progress.currentLevel 持久化
+                        if (!state.progress) state.progress = {};
+                        state.progress.currentLevel = globalIdx;
+                        saveGame();
+                        
+                        gotoScreen('game');
+                        return true;
+                    }
                 }
+                break;
             }
-            break;
         }
     }
     

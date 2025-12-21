@@ -59,13 +59,46 @@ function drawBackgroundCover(img) {
     ctx.fillStyle = '#81D4FA'; 
     ctx.fillRect(0, 0, screenWidth, screenHeight);
 
-    if (!img || !img.complete) return;
-    try {
-        let scale = Math.max(screenWidth / img.width, screenHeight / img.height);
-        let drawW = img.width * scale, drawH = img.height * scale;
-        let drawX = (screenWidth - drawW) / 2, drawY = (screenHeight - drawH) / 2;
-        ctx.drawImage(img, drawX, drawY, drawW, drawH);
-    } catch(e) {}
+    // 🟢 [修复背景显示] 即使图片未完全加载，也尝试绘制（避免回退到蓝色背景）
+    if (!img) return;
+    
+    // 🟢 [修复] 如果图片已加载完成，直接使用
+    if (img.complete && img.width > 0 && img.height > 0) {
+        try {
+            let scale = Math.max(screenWidth / img.width, screenHeight / img.height);
+            let drawW = img.width * scale, drawH = img.height * scale;
+            let drawX = (screenWidth - drawW) / 2, drawY = (screenHeight - drawH) / 2;
+            ctx.drawImage(img, drawX, drawY, drawW, drawH);
+        } catch(e) {
+            // 绘制失败，静默处理（已显示蓝色背景）
+        }
+    } else if (img.src && img.naturalWidth > 0 && img.naturalHeight > 0) {
+        // 🟢 [修复] 图片正在加载中，但有尺寸信息，尝试绘制
+        try {
+            let scale = Math.max(screenWidth / img.naturalWidth, screenHeight / img.naturalHeight);
+            let drawW = img.naturalWidth * scale, drawH = img.naturalHeight * scale;
+            let drawX = (screenWidth - drawW) / 2, drawY = (screenHeight - drawH) / 2;
+            ctx.drawImage(img, drawX, drawY, drawW, drawH);
+        } catch(e) {
+            // 绘制失败，静默处理（已显示蓝色背景）
+        }
+    } else if (img.src) {
+        // 🟢 [修复] 图片对象存在且有src，即使还没开始加载，也尝试绘制
+        // 这样浏览器会继续加载，下次调用时可能已经加载完成
+        try {
+            // 如果图片有默认尺寸，使用默认尺寸；否则使用屏幕尺寸
+            const imgW = img.width || img.naturalWidth || screenWidth;
+            const imgH = img.height || img.naturalHeight || screenHeight;
+            if (imgW > 0 && imgH > 0) {
+                let scale = Math.max(screenWidth / imgW, screenHeight / imgH);
+                let drawW = imgW * scale, drawH = imgH * scale;
+                let drawX = (screenWidth - drawW) / 2, drawY = (screenHeight - drawH) / 2;
+                ctx.drawImage(img, drawX, drawY, drawW, drawH);
+            }
+        } catch(e) {
+            // 绘制失败，静默处理（已显示蓝色背景）
+        }
+    }
 }
 
 function drawText(text, x, y, size, color, opt = {}) {
@@ -97,44 +130,44 @@ function drawPopupPanel(x, y, w, h, title, modalId = null) {
     
     ctx.save();
     ctx.globalAlpha = transform.alpha;
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillStyle = 'rgba(0,0,0,0.46475)';  // 🟢 再提升30%透明度：0.3575 * 1.3 = 0.46475
     ctx.fillRect(0, 0, screenWidth, screenHeight);
 
     // 🟢 [任务⑬] 应用Y偏移动画
     const actualY = y + transform.y;
     
-    // 阴影
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    // 阴影（🟢 再提升30%透明度）
+    ctx.fillStyle = 'rgba(0,0,0,0.1859)';  // 0.143 * 1.3 = 0.1859
     ctx.beginPath();
     ctx.roundRect(x + 3, actualY + 6, w, h, 22);
     ctx.fill();
 
-    // 面板渐变
+    // 面板渐变（🟢 再提升30%透明度）
     const g = ctx.createLinearGradient(x, actualY, x, actualY + h);
-    g.addColorStop(0, 'rgba(255,255,255,0.18)');
-    g.addColorStop(1, 'rgba(0,0,0,0.28)');
+    g.addColorStop(0, 'rgba(255,255,255,0.1521)');  // 0.117 * 1.3 = 0.1521
+    g.addColorStop(1, 'rgba(0,0,0,0.2366)');  // 0.182 * 1.3 = 0.2366
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.roundRect(x, actualY, w, h, 22);
     ctx.fill();
 
-    // 顶部高光带（轻立体）
-    ctx.globalAlpha = 0.22 * transform.alpha;
-    ctx.fillStyle = 'rgba(255,255,255,0.24)';
+    // 顶部高光带（轻立体，🟢 再提升30%透明度）
+    ctx.globalAlpha = 0.1859 * transform.alpha;  // 0.143 * 1.3 = 0.1859
+    ctx.fillStyle = 'rgba(255,255,255,0.2028)';  // 0.156 * 1.3 = 0.2028
     ctx.beginPath();
     ctx.roundRect(x + 2, actualY + 2, w - 4, Math.max(10, Math.floor(h * 0.10)), 20);
     ctx.fill();
     ctx.globalAlpha = transform.alpha;
 
-    // 底缘暗边（轻立体）
-    ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+    // 底缘暗边（轻立体，🟢 再提升30%透明度）
+    ctx.strokeStyle = 'rgba(0,0,0,0.1352)';  // 0.104 * 1.3 = 0.1352
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(x + 1, actualY + 1, w - 2, h - 2, 22);
     ctx.stroke();
 
-    // 描边
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    // 描边（🟢 再提升30%透明度）
+    ctx.strokeStyle = 'rgba(255,255,255,0.1521)';  // 0.117 * 1.3 = 0.1521
     ctx.lineWidth = 1;
     ctx.stroke();
 

@@ -39,12 +39,11 @@ function cleanupUIState() {
     state.showBarn = false;
     state.showDuckTypeSelect = false;
     state.showSupply = false;
-    state.showResearch = false;
+    // 🟢 [已删除] 研究系统和关卡码已移除
     state.showDebug = false;
     state.showDex = false;
     state.showQuests = false;
     state.showLeaderboard = false;
-    state.showPasteCode = false;
     
     // ✅ [修复卡死] 清理 shopUI 状态，防止在 lobby screen 中意外触发
     if (state.shopUI) {

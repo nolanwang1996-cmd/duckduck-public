@@ -17,7 +17,7 @@ const {
     drawUI, drawTutorial, drawShop, drawTrail, drawNotifications, 
     drawGameOver, drawLevelUp, drawPause, drawStoryPopup,
     drawWarehousePopup, drawLivestockPopup, drawBagPopup, drawDogPopupEnhanced,
-    drawDuckTypeSelectPopup, drawResearchPopup, drawDebugPanel,
+    drawDuckTypeSelectPopup, drawDebugPanel,
     drawDexPopup, drawQuestsPopup, drawLeaderboardPopup,
     drawCutscene, drawDogBowl
 } = require('../render.js');
@@ -25,6 +25,7 @@ const { updateWeatherUI, drawWeatherUI, drawNightOverlay } = require('../ui_weat
 const { updateClickableCandidates } = require('../input_handler.js');
 const { updateParticles, drawParticles } = require('../particles.js');
 const { updateAnimations } = require('../ui_motion.js');
+const { updateWeatherEffects, drawWeatherEffects } = require('../weather_effects.js');
 const { drawSupplyModal } = require('../ui/supply_modal.js'); // 🟢 [需求6] 补给系统
 const { drawLevelSelectModal } = require('../ui/level_select_modal.js');
 const { updateEffects, drawEffectsUnder, drawEffectsOver } = require('../effects.js');
@@ -41,19 +42,42 @@ function getPondBackgroundImage() {
 
 /**
  * 绘制天气叠加层
+ * 🌦️ [天气效果升级] 使用程序化天气效果替代静态遮罩
  */
 function drawWeatherOverlay() {
     const env = state.env || {};
-    let overlay = null;
-    let weatherType = env.weather || 'normal';
+    let weatherType = null;
     
-    // 🟢 [天气视觉效果] 优先使用季节天气（如果存在），否则使用关卡天气
-    // 这样可以在关卡天气为 normal 时显示季节效果（如冬天下雪）
-    if (env.seasonalWeather && (weatherType === 'normal' || !weatherType)) {
-        weatherType = env.seasonalWeather;
+    // 🟢 [天气系统] 优先使用独立配置的 weatherOverlay
+    if (env.weatherOverlay !== undefined && env.weatherOverlay !== null) {
+        weatherType = env.weatherOverlay;
+        // 🟢 [调试] 输出天气配置
+        if (!env._weatherLogged) {
+            console.log(`[天气覆盖层] 使用独立配置 weatherOverlay = "${weatherType}"`);
+            env._weatherLogged = true;
+        }
+    } else {
+        // 从 weather 推导天气覆盖层（向后兼容）
+        const weatherMap = {
+            'cold': 'snow',
+            'drought': 'heat',
+            'Flooded': 'rain',
+            'Heatwave': 'heat',
+            'Smog': 'fog',
+            'polluted': 'fog'
+        };
+        weatherType = weatherMap[env.weather] || null;
     }
     
-    // 根据天气类型选择对应的叠加层
+    // 🌦️ [天气效果升级] 使用程序化天气效果
+    if (weatherType && weatherType !== 'normal') {
+        drawWeatherEffects(weatherType);
+    }
+    
+    // 保留静态遮罩作为后备方案（如果程序化效果不可用）
+    // 注释掉静态遮罩代码，优先使用程序化效果
+    /*
+    let overlay = null;
     if (weatherType === 'rain') overlay = IMG.overlay_rain;
     else if (weatherType === 'cold') overlay = IMG.overlay_snow;
     else if (weatherType === 'fog') overlay = IMG.overlay_fog;
@@ -82,6 +106,7 @@ function drawWeatherOverlay() {
     }
     ctx.globalAlpha = 1;
     ctx.restore();
+    */
 }
 
 /**
@@ -125,10 +150,24 @@ function updateHungerCostSystem() {
     // 2. 计算供给：当前浮萍数量（作为"可用饲料"）
     const supply = Math.max(0, state.plants.length);
     
-    // 🟢 [修复] 只有当浮萍完全耗尽时才扣费
-    // 如果屏幕上有浮萍，鸭子应该去吃浮萍，不应该消耗饲料
-    // 3. 计算缺口：只有在没有浮萍时才计算缺口
-    const deficit = supply === 0 ? totalDemand : 0;
+    // 🟢 [饥饿缓冲] 初始化饥饿计时器
+    if (state.starvationTimer === undefined) {
+        state.starvationTimer = 0;
+    }
+    
+    // 🟢 [饥饿缓冲] 更新饥饿计时器：给玩家3秒缓冲期
+    if (supply > 0) {
+        // 有浮萍时，重置计时器
+        state.starvationTimer = 0;
+    } else {
+        // 浮萍耗尽时，计时器开始累加（每秒+1）
+        state.starvationTimer++;
+    }
+    
+    // 🟢 [修复] 只有当浮萍完全耗尽且持续3秒后才扣费
+    // 这样给玩家3秒反应时间（比如购买新鸭子或使用道具）
+    const STARVATION_BUFFER_SECONDS = 3; // 3秒缓冲期
+    const deficit = (supply === 0 && state.starvationTimer >= STARVATION_BUFFER_SECONDS) ? totalDemand : 0;
     
     // 4. 关卡倍率：从 levelConfig 读取 hungerCostRate（如果存在）
     const hungerCostRate = state.levelConfig?.hungerCostRate ?? 1.0;
@@ -160,8 +199,13 @@ function updateHungerCostSystem() {
     if (hungerCost > 0) {
         state.money = Math.max(-999999, state.money - hungerCost);
         
-        // 显示扣费提示（每5秒显示一次，避免刷屏）
-        if (state.frameCount % 300 === 0 && Math.random() < 0.3) {
+        // 🟢 [饥饿缓冲] 显示扣费提示：首次扣款时显示警告，之后每5秒显示一次
+        const STARVATION_BUFFER_SECONDS = 3;
+        if (state.starvationTimer === STARVATION_BUFFER_SECONDS) {
+            // 首次开始扣款时显示警告
+            const { spawnFloatText } = require('../model.js');
+            spawnFloatText(`⚠️ 浮萍耗尽！开始扣饲料费`, screenWidth/2, screenHeight/2 - 100, 24, '#FF6B35');
+        } else if (state.frameCount % 300 === 0 && Math.random() < 0.3) {
             const { spawnFloatText } = require('../model.js');
             spawnFloatText(`饲料 -${hungerCost.toFixed(1)}`, screenWidth/2, screenHeight/2 - 100, 20, '#F44336');
         }
@@ -291,60 +335,19 @@ function updateDayNight() {
             if (state.env) {
                 state.env.timeOfDay = newIsNight ? 'night' : 'day';
             }
+            // 🎨 [深度UI优化] 触发环境变化情报
+            const { pushTicker } = require('../logic.js');
+            if (newIsNight) {
+                pushTicker('🌙 夜幕降临，鸭子效率下降', 'env');
+            } else {
+                pushTicker('☀️ 天亮了，鸭子恢复活力', 'env');
+            }
         }
     } else {
         state.isNight = false;
         state.wasNight = false;
         if (state.env) {
             state.env.timeOfDay = 'day';
-        }
-    }
-    
-    // 🟢 [季节系统] 根据游戏时间计算当前季节
-    // 每个季节持续 1800 帧（30秒），循环：spring -> summer -> autumn -> winter
-    if (!state.currentSeason) {
-        state.currentSeason = 'spring'; // 默认春季
-    }
-    
-    // 根据关卡时间或总游戏时间计算季节
-    const seasonCycle = 7200; // 4个季节 × 1800帧 = 7200帧（2分钟一个完整循环）
-    const timeBase = state.frameCount || 0;
-    const seasonIndex = Math.floor((timeBase % seasonCycle) / 1800);
-    
-    const seasons = ['spring', 'summer', 'autumn', 'winter'];
-    const newSeason = seasons[seasonIndex];
-    
-    if (newSeason !== state.currentSeason) {
-        state.currentSeason = newSeason;
-        // 🟢 [调试] 输出季节变化（每5秒输出一次，避免刷屏）
-        if (state.frameCount % 300 === 0) {
-            console.log(`[季节系统] 当前季节: ${state.currentSeason}`);
-        }
-    }
-    
-    // 🟢 [天气视觉效果] 根据季节自动设置天气视觉效果（如果关卡没有强制设置）
-    // 注意：这不会覆盖关卡配置的天气，只是添加视觉效果
-    if (state.env && !state.levelClimateType && !state.event?.active) {
-        // 只有在关卡没有强制天气类型且没有事件时，才根据季节设置视觉效果
-        const seasonWeatherMap = {
-            'spring': 'normal',  // 春天：正常天气
-            'summer': 'heat',    // 夏天：炎热（可选：显示热浪效果）
-            'autumn': 'normal',  // 秋天：正常天气（可选：显示雾效果）
-            'winter': 'cold'     // 冬天：下雪
-        };
-        
-        // 如果当前天气是 normal，则根据季节设置视觉效果
-        if (state.env.weather === 'normal' || !state.env.weather) {
-            const seasonWeather = seasonWeatherMap[state.currentSeason] || 'normal';
-            // 只在天气为 normal 时应用季节视觉效果，避免覆盖关卡配置
-            if (seasonWeather !== 'normal') {
-                state.env.seasonalWeather = seasonWeather; // 保存季节天气（用于视觉效果）
-            } else {
-                state.env.seasonalWeather = null;
-            }
-        } else {
-            // 如果关卡已经设置了天气，清除季节天气
-            state.env.seasonalWeather = null;
         }
     }
 }
@@ -390,6 +393,33 @@ function updateGameScreen() {
     updateEventSystem();
     processEventEffects();
     updateTipsMarquee(); // 🟢 [跑马灯提示] 更新跑马灯状态
+    // 🎨 [深度UI优化] 更新情报系统
+    const { updateTicker } = require('../logic.js');
+    updateTicker();
+    
+    // 🟢 [生命值系统] 鸭棚后勤逻辑（每60帧，即每秒调用一次）
+    if (state.frameCount % 60 === 0) {
+        const { updateBarnLogic } = require('../logic.js');
+        updateBarnLogic();
+        // 🎨 [深度UI优化] 更新现金流速
+        const { updateCashFlow } = require('../economy.js');
+        updateCashFlow();
+    }
+    
+    // 🟢 [生命值系统] 医生鸭治疗逻辑（每帧调用）
+    const { updateMedicLogic } = require('../logic.js');
+    updateMedicLogic();
+    
+    // 🌦️ [天气效果] 更新程序化天气效果
+    const env = state.env || {};
+    // 🟢 [修复天气效果] 优先使用 weatherOverlay（独立配置的天气覆盖层）
+    let weatherType = null;
+    if (env.weatherOverlay !== undefined && env.weatherOverlay !== null) {
+        weatherType = env.weatherOverlay;
+    } else {
+        weatherType = env.weather || 'normal';
+    }
+    updateWeatherEffects(weatherType);
     
     // 🟢 [供需缺口扣款] 更新饥饿成本系统
     updateHungerCostSystem();
@@ -451,6 +481,23 @@ function updateGameScreen() {
     checkEcologicalCrisis(penaltyDensity);
     updateDecaySystem();
     updateMarketSystem();
+    
+    // 🌿 [生态平衡系统] 每秒更新一次生态状态
+    if (state.frameCount % 60 === 0) {
+        const { getEcologicalStatus, pushTicker } = require('../logic.js');
+        const ecoStatus = getEcologicalStatus();
+        
+        // 检测状态变化并推送警告
+        if (!state._lastEcoStatus) state._lastEcoStatus = 'balanced';
+        
+        if (ecoStatus.status === 'scarcity' && state._lastEcoStatus !== 'scarcity') {
+            pushTicker("⚠️ 浮萍严重不足，鸭群停止生产！请补充植物！", 'critical');
+        } else if (ecoStatus.status === 'polluted' && state._lastEcoStatus !== 'polluted') {
+            pushTicker("🌊 水质开始恶化，产出效率下降...", 'env');
+        }
+        
+        state._lastEcoStatus = ecoStatus.status;
+    }
     
     // 🟢 [3分钟节奏] 90-150s 卖鸭窗口提示（只在前30关且只提示一次）
     if (state.levelConfig && state.levelConfig.id <= 30) {
@@ -1018,7 +1065,13 @@ function drawGameScreen() {
                                 drawBarnModal();
                                 return; // 🛑 [修复] 鸭棚绘制后立即返回，防止继续绘制其他弹窗
                             case 'warehouse':
-                                drawWarehousePopup();
+                                try {
+                                    const { drawWarehouseModal } = require('../ui/warehouse_modal.js');
+                                    drawWarehouseModal();
+                                } catch (e) {
+                                    console.error('[game] drawWarehouseModal error:', e);
+                                    drawWarehousePopup(); // 回退到旧版本
+                                }
                                 break;
                             case 'quests':
                                 drawQuestsPopup();
@@ -1027,7 +1080,8 @@ function drawGameScreen() {
                                 drawPause();
                                 break;
                             case 'settings':
-                                drawPause(); // 设置弹窗暂时使用暂停弹窗
+                                const { drawSettingsModal } = require('../ui/settings_modal.js');
+                                drawSettingsModal();
                                 break;
                         }
                     }
@@ -1125,7 +1179,7 @@ function drawGameScreen() {
             }
             if (state.scene === 'paused') {
                 drawPause();
-                if (state.showResearch) drawResearchPopup();
+                // 🟢 [已删除] 研究面板已移除
                 return;
             }
         } catch (e) {

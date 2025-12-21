@@ -33,3 +33,7 @@ config.local.js
 # 大文件/资源（可选，如果图片太大）
 # images/**/*.png
 # images/**/*.jpg
+
+# 临时打包文件
+code_package/
+code_package.zip

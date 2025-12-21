@@ -33,38 +33,55 @@ function updateEnvNotification() {
         changed = true;
         newEnvText = env.timeOfDay === 'night' ? '夜晚' : '白天';
         newEnvIcon = env.timeOfDay === 'night' ? IMG.icon_night : IMG.icon_day;
-    } else if (env.weather !== prevEnv.weather || env.pondState !== prevEnv.pondState) {
-        changed = true;
-        const pondState = env.pondState || env.weather;
-        if (pondState === 'cold' || pondState === 'frozen') {
-            newEnvText = '极寒';
-            newEnvIcon = IMG.icon_cold;
-        } else if (pondState === 'heat' || pondState === 'drought') {
-            newEnvText = '炎热';
-            newEnvIcon = IMG.icon_heat;
-        } else if (pondState === 'fog' || pondState === 'Smog') {
-            newEnvText = '大雾';
-            newEnvIcon = IMG.icon_fog;
-        } else if (pondState === 'Flooded') {
-            newEnvText = '洪水';
-            newEnvIcon = IMG.icon_warning;
-        } else if (pondState === 'Heatwave') {
-            newEnvText = '热浪';
-            newEnvIcon = IMG.icon_heat;
-        } else if (pondState === 'Autumn') {
-            newEnvText = '秋天';
-            newEnvIcon = IMG.icon_day;
-        } else if (pondState === 'Breeding') {
-            newEnvText = '繁殖期';
-            newEnvIcon = IMG.icon_day;
-        } else {
-            newEnvText = '晴天';
-            newEnvIcon = IMG.icon_day;
+    } else {
+        // 🟢 [修复天气提示] 优先使用 weatherOverlay（独立配置的天气覆盖层）来检测天气变化
+        const currentWeather = env.weatherOverlay !== undefined && env.weatherOverlay !== null ? env.weatherOverlay : env.weather;
+        const prevWeather = prevEnv.weatherOverlay !== undefined && prevEnv.weatherOverlay !== null ? prevEnv.weatherOverlay : prevEnv.weather;
+        
+        if (currentWeather !== prevWeather || env.pondState !== prevEnv.pondState) {
+            changed = true;
+            // 🟢 [修复] 使用 weatherOverlay 或 weather 来判断天气类型
+            const weatherState = currentWeather || env.pondState;
+            if (weatherState === 'cold' || weatherState === 'snow' || weatherState === 'frozen') {
+                newEnvText = weatherState === 'snow' ? '下雪' : '极寒';
+                newEnvIcon = IMG.icon_cold;
+            } else if (weatherState === 'heat' || weatherState === 'drought') {
+                newEnvText = '炎热';
+                newEnvIcon = IMG.icon_heat;
+            } else if (weatherState === 'fog' || weatherState === 'Smog') {
+                newEnvText = '大雾';
+                newEnvIcon = IMG.icon_fog;
+            } else if (weatherState === 'rain') {
+                newEnvText = '下雨';
+                newEnvIcon = IMG.icon_rain || IMG.icon_fog;
+            } else if (weatherState === 'Flooded') {
+                newEnvText = '洪水';
+                newEnvIcon = IMG.icon_warning;
+            } else if (weatherState === 'Heatwave') {
+                newEnvText = '热浪';
+                newEnvIcon = IMG.icon_heat;
+            } else if (weatherState === 'Autumn') {
+                newEnvText = '秋天';
+                newEnvIcon = IMG.icon_day;
+            } else if (weatherState === 'Breeding') {
+                newEnvText = '繁殖期';
+                newEnvIcon = IMG.icon_day;
+            } else if (weatherState && weatherState !== 'normal') {
+                // 如果有其他天气类型，显示为天气类型
+                newEnvText = weatherState;
+                newEnvIcon = IMG.icon_day;
+            } else {
+                newEnvText = '晴天';
+                newEnvIcon = IMG.icon_day;
+            }
         }
-    } else if (env.water !== prevEnv.water && env.water === 'polluted') {
-        changed = true;
-        newEnvText = '污染';
-        newEnvIcon = IMG.icon_polluted;
+        
+        // 检查水质变化
+        if (env.water !== prevEnv.water && env.water === 'polluted') {
+            changed = true;
+            newEnvText = '污染';
+            newEnvIcon = IMG.icon_polluted;
+        }
     }
     
     if (changed) {
@@ -80,6 +97,7 @@ function updateEnvNotification() {
     state._prevEnv = {
         timeOfDay: env.timeOfDay,
         weather: env.weather,
+        weatherOverlay: env.weatherOverlay,  // 🟢 [修复] 保存 weatherOverlay 状态
         water: env.water,
         pondState: env.pondState
     };

@@ -14,6 +14,10 @@ const { screenWidth, screenHeight } = require('./env.js');
 // 🟢 [指令9.4] 经济日志（最近5条）
 let moneyLog = [];
 
+// 🎨 [深度UI优化] 实时收支流速追踪
+let recentFlow = 0;  // 最近60帧的净收支
+let flowHistory = []; // 历史流速记录（用于平滑计算）
+
 /**
  * 检查是否买得起
  * @param {number} cost - 花费
@@ -54,6 +58,9 @@ function spend(cost, reason = 'unknown', isLevelExpense = true) {
     }
     
     state.money -= cost;
+    
+    // 🎨 [深度UI优化] 记录支出到流速
+    recentFlow -= cost;
     
     // 🟢 [净利润统计] 如果是本关支出，计入 runExpense
     if (isLevelExpense && state.runExpense !== undefined) {
@@ -96,6 +103,9 @@ function earn(amount, reason = 'unknown', sourcePos = null, isLevelIncome = fals
     }
     
     state.money += amount;
+    
+    // 🎨 [深度UI优化] 记录收入到流速
+    recentFlow += amount;
     
     // 🟢 [净利润统计] 如果是关卡收益，计入 runIncome（并兼容旧字段 runMoney）
     if (isLevelIncome) {
@@ -147,12 +157,43 @@ function clearMoneyLog() {
     moneyLog = [];
 }
 
+/**
+ * 🎨 [深度UI优化] 更新流速（每秒调用一次，60帧）
+ * 平滑计算每秒净收支
+ */
+function updateCashFlow() {
+    // 记录当前帧的流速
+    flowHistory.push(recentFlow);
+    if (flowHistory.length > 60) {
+        flowHistory.shift();
+    }
+    
+    // 计算平滑的每秒净收支（最近60帧的平均值）
+    const avgFlow = flowHistory.reduce((sum, val) => sum + val, 0) / flowHistory.length;
+    
+    // 衰减 recentFlow（用于下一帧）
+    recentFlow *= 0.9;
+    
+    return avgFlow;
+}
+
+/**
+ * 🎨 [深度UI优化] 获取当前流速（每秒净收支）
+ */
+function getCashFlow() {
+    if (flowHistory.length === 0) return 0;
+    const avgFlow = flowHistory.reduce((sum, val) => sum + val, 0) / flowHistory.length;
+    return avgFlow;
+}
+
 module.exports = {
     canAfford,
     spend,
     earn,
     getMoneyLog,
-    clearMoneyLog
+    clearMoneyLog,
+    updateCashFlow,
+    getCashFlow
 };
 
 

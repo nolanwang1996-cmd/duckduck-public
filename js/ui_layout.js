@@ -206,10 +206,14 @@ function getPopupLayout(type) {
             break;
         case 'paused':
             w = screenWidth * 0.85;
-            // 🟢 根据内容自适应高度：计算所有按钮的总高度
-            // toggleY = 80, 按钮间距65, 研究按钮在toggleY + 370
-            // 需要：标题60 + 顶部间距20 + 按钮区域(80 + 65*5 + 42 + 20) + 底部间距20 = 557
-            h = 560; // 从460增加到560，确保所有按钮（包括研究按钮）都能显示
+            // 🟢 [已删除] 研究系统已移除，恢复原始高度
+            h = 460; // 研究按钮已删除，恢复原始高度
+            break;
+        case 'settings':
+            // 从配置文件读取尺寸（所有值都是百分比）
+            const settingsConfig = require('./ui/settings_modal_config.js').modal;
+            w = screenWidth * settingsConfig.width;
+            h = screenWidth * settingsConfig.height; // 改为百分比
             break;
         case 'story':
             w = screenWidth * 0.88;
@@ -464,18 +468,8 @@ function getPausedLayout() {
             w: btnHalfW,
             h: 42
         },
-        shareCodeButton: {
-            x: bx + btnHalfW + 15,
-            y: toggleY + 260,
-            w: btnHalfW,
-            h: 42
-        },
-        pasteCodeButton: {
-            x: bx,
-            y: toggleY + 315,
-            w: btnW,
-            h: 42
-        },
+        // 🟢 [已删除] 关卡码功能已移除
+        // shareCodeButton 和 pasteCodeButton 已删除
         hardResetButton: {
             x: bx,
             y: toggleY + 360,
@@ -487,6 +481,111 @@ function getPausedLayout() {
             y: popup.py + 12,
             w: 30,
             h: 30
+        }
+    };
+}
+
+/**
+ * 获取设置弹窗布局（美化版本）
+ * 使用百分比配置计算位置，与实际绘制代码保持一致
+ * 注意：必须与 drawModal() 的位置计算逻辑完全一致（包括 minMarginX/Y 的处理）
+ */
+function getSettingsLayout() {
+    const CONFIG = require('./ui/settings_modal_config.js');
+    const { screenWidth, screenHeight } = require('./env.js');
+    
+    // 与 drawModal() 完全一致的位置计算
+    const w = screenWidth * CONFIG.modal.width;
+    const h = screenWidth * CONFIG.modal.height;
+    
+    // 居中计算（与 drawModal 一致）
+    let x = Math.floor((screenWidth - w) / 2);
+    let y = Math.floor((screenHeight - h) / 2);
+    
+    // 应用最小边距（与 drawModal 一致）
+    const minMarginX = screenWidth * CONFIG.modal.minMarginX;
+    const minMarginY = screenWidth * CONFIG.modal.minMarginY;
+    if (minMarginX !== undefined) {
+        x = Math.max(minMarginX, x);
+        x = Math.min(x, screenWidth - w - minMarginX);
+    }
+    if (minMarginY !== undefined) {
+        y = Math.max(minMarginY, y);
+        y = Math.min(y, screenHeight - h - minMarginY);
+    }
+    
+    // actualY = y + offsetY，动画结束后 offsetY = 0，所以 actualY = y
+    const actualY = y;
+    
+    // 使用百分比配置计算实际像素值（与 drawModal 中的 contentRect 计算一致）
+    const contentRectX = x + 20; // Modal组件中 contentRect.x = x + 20
+    const contentRectY = actualY + 60; // Modal组件中 contentRect.y = actualY + 60 (titleHeight = 60)
+    const contentRectW = w - 40; // Modal组件中 contentRect.w = w - 40
+    
+    // 开关按钮位置（使用百分比配置）
+    const toggleY = contentRectY + screenWidth * CONFIG.content.startY;
+    const toggleH = screenWidth * CONFIG.toggle.height;
+    const toggleGap = screenWidth * CONFIG.toggle.gap;
+    const toggleW = (contentRectW - toggleGap) / 2;
+    
+    // 主功能按钮位置（使用百分比配置）
+    const buttonY = toggleY + toggleH + screenWidth * CONFIG.button.gap;
+    const buttonH = screenWidth * CONFIG.button.height;
+    const buttonGap = screenWidth * CONFIG.button.gap;
+    const buttonW = contentRectW;
+    
+    // 关闭按钮（使用layout配置中的固定值）
+    const closeSize = CONFIG.layout.closeSize;
+
+    const popup = { px: x, py: actualY, w: w, h: h };
+    
+    return {
+        popup,
+        musicButton: {
+            x: contentRectX,
+            y: toggleY,
+            w: toggleW,
+            h: toggleH
+        },
+        audioButton: {
+            x: contentRectX + toggleW + toggleGap,
+            y: toggleY,
+            w: toggleW,
+            h: toggleH
+        },
+        resumeButton: {
+            x: contentRectX,
+            y: buttonY,
+            w: buttonW,
+            h: buttonH
+        },
+        saveExitButton: {
+            x: contentRectX,
+            y: buttonY + (buttonH + buttonGap),
+            w: buttonW,
+            h: buttonH
+        },
+        resetButton: {
+            x: contentRectX,
+            y: buttonY + 2 * (buttonH + buttonGap),
+            w: buttonW,
+            h: buttonH
+        },
+        hardResetButton: {
+            x: contentRectX,
+            y: buttonY + 3 * (buttonH + buttonGap),
+            w: buttonW,
+            h: buttonH
+        },
+        closeButton: {
+            x: x + w - closeSize - CONFIG.layout.closeOffsetX,
+            y: actualY + CONFIG.layout.closeOffsetY,
+            w: closeSize,
+            h: closeSize
+        },
+        header: {
+            iconY: actualY + CONFIG.layout.headerIconY,
+            titleY: actualY + CONFIG.layout.headerTitleY
         }
     };
 }
@@ -784,6 +883,7 @@ module.exports = {
     getShopLayout,
     getRankLayout,
     getPausedLayout,
+    getSettingsLayout,
     getDogPopupLayout,
     getWarehouseLayout,
     getStartLayout,

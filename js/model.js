@@ -85,10 +85,7 @@ let state = {
     screen: 'lobby', // 'lobby' | 'game' | 'collection'
     showPause: false,
     showStory: false, storyScroll: 0,
-    // 🟢 [批次17] 关卡分享码输入
-    showPasteCode: false, pasteCodeInput: '',
-    // 🟢 [批次18] 研究面板显示
-    showResearch: false,
+    // 🟢 [已删除] 关卡码和研究系统已移除
     // 🟢 [批次19] 事件系统
     event: {
         active: false,
@@ -104,8 +101,13 @@ let state = {
         intensity: 1.0,     // 环境强度（用于缩放惩罚）
         wind: false         // 🟢 [风系统] 是否有风
     },
-    // 🟢 [季节系统] 当前季节
-    currentSeason: 'spring',  // 'spring' | 'summer' | 'autumn' | 'winter'
+    // 🎨 [深度UI优化] 智能情报系统 (Smart Ticker)
+    ticker: {
+        messages: [],      // 队列: { text, type, time, priority }
+        current: null,     // 当前显示的消息
+        timer: 0,          // 当前消息显示时间
+        history: []       // (可选) 历史记录
+    },
     // 🟢 [批次20] 调试面板
     showDebug: false,
     audit: [],  // 经济审计记录
@@ -209,7 +211,19 @@ let state = {
     dogBowl: { exists: false, x: 0, y: 0 },  // 被遗弃的狗盆位置
     cutscene: { active: false, stage: 0, timer: 0 },  // 演出控制
     
-    // 🟢 [切换新逻辑] 移除“养虾/变异浮萍/污染(扁扁)”旧系统字段
+    // 🟢 [切换新逻辑] 移除"养虾/变异浮萍/污染(扁扁)"旧系统字段
+    
+    // 🎭 [AI导演系统] 玩家画像
+    playerProfile: {
+        style: 'balanced', // 'rusher', 'capitalist', 'idler', 'struggler', 'balanced'
+        winStreak: 0,
+        loseStreak: 0,
+        history: [] // 记录最近5关的 { netProfit, timeUsed, fines }
+    },
+    
+    // 🌿 [生态平衡系统] 生态密度状态（每秒更新一次）
+    ecoDensity: 0,  // 当前生态密度 (0-1)
+    ecoStatus: 'balanced' // 'scarcity' | 'balanced' | 'polluted'
 };
 
 /**
@@ -452,26 +466,6 @@ function getSocialBehaviorMultipliers(socialBehavior, nearbyDucksCount) {
     return { eatSpeed: 1.0, income: 1.0, hungerCost: 1.0 };
 }
 
-/**
- * 🟢 [扩展系统] 计算季节性影响
- * @param {Object} seasonalEffect - 季节性效果配置
- * @param {string} currentSeason - 当前季节 (spring/summer/autumn/winter)
- * @returns {Object} 季节倍率 { eatSpeed, income, hungerCost, growth, eggRate }
- */
-function getSeasonalMultipliers(seasonalEffect, currentSeason) {
-    if (!seasonalEffect || !currentSeason || !seasonalEffect[currentSeason]) {
-        return { eatSpeed: 1.0, income: 1.0, hungerCost: 1.0, growth: 1.0, eggRate: 1.0 };
-    }
-    
-    const seasonEffects = seasonalEffect[currentSeason];
-    return {
-        eatSpeed: seasonEffects.eatSpeedMultiplier || 1.0,
-        income: seasonEffects.incomeMultiplier || 1.0,
-        hungerCost: seasonEffects.hungerCostMultiplier || 1.0,
-        growth: seasonEffects.growthMultiplier || 1.0,
-        eggRate: seasonEffects.eggRateMultiplier || 1.0
-    };
-}
 
 /**
  * 🟢 [环境系统] 计算鸭子有效倍率（统一环境惩罚规则）
@@ -521,15 +515,6 @@ function computeDuckEffectiveMultipliers(duckTypeCfg, env, duckInstance = null) 
         eatSpeed *= socialMul.eatSpeed;
         income *= socialMul.income;
         hungerCost *= socialMul.hungerCost;
-    }
-    
-    // 🟢 [扩展系统] 应用季节性影响
-    if (duckInstance && duckInstance.seasonalEffect && state && state.currentSeason) {
-        const seasonMul = getSeasonalMultipliers(duckInstance.seasonalEffect, state.currentSeason);
-        eatSpeed *= seasonMul.eatSpeed;
-        income *= seasonMul.income;
-        hungerCost *= seasonMul.hungerCost;
-        growth *= seasonMul.growth;
     }
     
     // 🟢 [扩展系统] 应用环境适应（environmentResist）
@@ -582,7 +567,29 @@ function computeDuckEffectiveMultipliers(duckTypeCfg, env, duckInstance = null) 
     
     // 1. Night（夜晚）
     if (env.timeOfDay === 'night') {
-        if (hasNightResist) {
+        // 🟢 [灯笼鸭光环] 检查附近是否有灯笼鸭（在应用夜晚惩罚之前）
+        let hasLanternNearby = false;
+        if (duckInstance && state && state.ducks) {
+            const lanternAuraRadius = 180;
+            state.ducks.forEach(d => {
+                if (d && d.onField && d !== duckInstance) {
+                    // 检查是否是灯笼鸭（通过typeConfig.specialAbility）
+                    const isLantern = d.typeConfig && d.typeConfig.specialAbility && d.typeConfig.specialAbility.type === 'lantern';
+                    if (isLantern) {
+                        const dist = Math.hypot(d.x - duckInstance.x, d.y - duckInstance.y);
+                        if (dist < lanternAuraRadius) {
+                            hasLanternNearby = true;
+                        }
+                    }
+                }
+            });
+        }
+        
+        // 如果有灯笼鸭光环，无视夜晚惩罚
+        if (hasLanternNearby) {
+            // 在灯笼鸭光环范围内，不受夜晚影响（保持基础倍率）
+            // 不应用任何夜晚惩罚或加成
+        } else if (hasNightResist) {
             // 抗夜：轻微加成
             income *= 1.15;
             eatSpeed *= 1.10;
@@ -678,6 +685,20 @@ function computeDuckEffectiveMultipliers(duckTypeCfg, env, duckInstance = null) 
             hungerCost *= (1.0 - elderAura.reduceHungerCostNearby);  // 例如 0.92
             varianceScale *= (1.0 - elderAura.reduceVarianceNearby);  // 例如 0.88
         }
+    }
+    
+    // === 🟢 [公鸭光环] 公鸭为所有母鸭提供产蛋效率加成 ===
+    // 规则：每只在场的公鸭为所有母鸭提供 +5% 的产蛋效率，最高 +20%（4只公鸭）
+    if (duckInstance && duckInstance.type === 'female' && state.ducks) {
+        let maleDuckCount = 0;
+        state.ducks.forEach(d => {
+            if (d && d.onField && d.type === 'male') {
+                maleDuckCount++;
+            }
+        });
+        // 每只公鸭 +5%，最高4只（+20%）
+        const maleAuraBonus = Math.min(0.20, maleDuckCount * 0.05);
+        income *= (1.0 + maleAuraBonus);
     }
     
     return { eatSpeed, income, hungerCost, growth, varianceScale };
@@ -1052,6 +1073,9 @@ class Duck {
         this._lastEatFrame = 0;
         this.angle = Math.random() * 6.28;
         this.energy = 100; this.age = 0; this.target = null;
+        // 🟢 [生命值系统] 新增 HP 属性
+        this.hp = 100;
+        this.maxHp = 100;
         // 🟢 [鸭子游泳自然化] 移动手感：目标点+缓动+停顿
         this.targetX = null;  // 目标X坐标
         this.targetY = null;  // 目标Y坐标
@@ -1118,7 +1142,6 @@ class Duck {
             // 🟢 [扩展系统] 初始化新属性
             this.personality = typeConfig.personality || { type: 'balanced', description: '性格均衡' };
             this.socialBehavior = typeConfig.socialBehavior || { type: 'neutral', groupBonus: 0.0, conflictThreshold: 10 };
-            this.seasonalEffect = typeConfig.seasonalEffect || {};
             this.genetics = typeConfig.genetics || { baseStats: { strength: 5, endurance: 5, intelligence: 5 }, inheritable: false };
             this.environmentResist = typeConfig.environmentResist || { cold: 0.0, heat: 0.0, drought: 0.0, wind: 0.0 };
             
@@ -1127,7 +1150,49 @@ class Duck {
         }
     }
     
+    // 🟢 [机制型鸭子] 检查是否拥有特定特殊能力
+    hasAbility(abilityName) {
+        return this.typeConfig && this.typeConfig.specialAbility && this.typeConfig.specialAbility.type === abilityName;
+    }
+    
     spawnProduct(type, icon, textEmoji) {
+        // 🟢 [炼金鸭] 炼金鸭直接产金币，不产蛋（但饥饿时停止产出）
+        if (this.hasAbility('alchemist') && type === 'egg') {
+            // 🟢 [高维护成本] 饥饿时停止产出，且倒扣维护费用
+            if (this.energy < 30) {
+                // 饥饿状态：停止产出，且每秒倒扣维护费用
+                if (state.frameCount % 60 === 0) { // 每秒执行一次
+                    const maintenanceCost = 0.5;
+                    const { earn } = require('./economy.js');
+                    // 注意：earn 只接受正数，我们需要用 spend 或直接扣钱
+                    state.money = Math.max(-999999, state.money - maintenanceCost);
+                    spawnFloatText(`-¥${maintenanceCost.toFixed(1)}`, this.x, this.y - 30, 16, '#F44336');
+                }
+                // 不产出金币，直接返回
+                return;
+            }
+            
+            // 计算收入倍率
+            const duckTypeCfg = CONF.DUCK_TYPES[this.duckType || 'normal'];
+            const effective = computeDuckEffectiveMultipliers(
+                duckTypeCfg,
+                state.env || { timeOfDay: 'day', weather: 'normal', water: 'normal', intensity: 1.0 },
+                this
+            );
+            // 计算产蛋收入（使用基础蛋价 × 收入倍率）
+            const eggValue = (CONF.PRICE_EGG || 0.4) * effective.income;
+            
+            // 直接加钱
+            const { earn } = require('./economy.js');
+            earn(eggValue, 'alchemist_duck', { x: this.x, y: this.y }, true);
+            
+            // 显示金币特效（亮金色）
+            spawnFloatText(`+¥${eggValue.toFixed(2)}`, this.x, this.y - 30, 20, '#FFD700');
+            
+            // 不生成FlyItem，直接返回
+            return;
+        }
+        
         // 🎯 主界面 v5：产品/蛋飞入右侧【warehouse】入口
         const { getRightIconLayout } = require('./ui_layout.js');
         const right = getRightIconLayout();
@@ -1161,17 +1226,58 @@ class Duck {
         // 🟢 [出战限制] 只有在水面的鸭子才执行更新逻辑
         if (!this.onField) return;
         
+        // 🟢 [生命值系统] 生病惩罚：如果生病，强制能量为0，不执行移动/产蛋逻辑
+        if (this.isSick) {
+            this.energy = 0;
+            
+            // 🟢 [瘟疫传播] 生病的鸭子会传染周围的健康鸭子
+            // 每隔120帧（约2秒）检查一次，5%概率传染
+            if (state.frameCount % 120 === 0 && Math.random() < 0.05) {
+                const contagionRange = 100;
+                const contagionRangeSq = contagionRange * contagionRange;
+                
+                // 查找周围100px内的健康鸭子
+                for (let i = 0; i < state.ducks.length; i++) {
+                    const other = state.ducks[i];
+                    if (!other || other === this || !other.onField || other.isSick) continue;
+                    
+                    const dx = other.x - this.x;
+                    const dy = other.y - this.y;
+                    const distSq = dx * dx + dy * dy;
+                    
+                    if (distSq <= contagionRangeSq) {
+                        // 传染成功
+                        other.isSick = true;
+                        // 初始化 hp（向后兼容）
+                        if (other.hp === undefined) other.hp = 0;
+                        if (other.maxHp === undefined) other.maxHp = 100;
+                        other.energy = 0;
+                        spawnFloatText("🤢被传染", other.x, other.y - 30, 18, '#4CAF50');
+                        // 🎨 [深度UI优化] 触发传染情报
+                        const { pushTicker } = require('./logic.js');
+                        const duckName = other.type === 'goose' ? '天鹅' : (other.duckType || '鸭子');
+                        pushTicker(`🚑 ${duckName} 被传染生病！`, 'critical');
+                        
+                        // 视觉反馈：散发毒气粒子
+                        for (let j = 0; j < 5; j++) {
+                            const angle = (Math.PI * 2 * j) / 5;
+                            const offsetX = Math.cos(angle) * 30;
+                            const offsetY = Math.sin(angle) * 30;
+                            spawnParticle(this.x + offsetX, this.y + offsetY, '#4CAF50');
+                        }
+                    }
+                }
+            }
+            
+            // 生病的鸭子只移动（由 move 方法处理），不产蛋
+            this.move(false);
+            this._postMotionUpdate();
+            return;
+        }
+        
         // 🟢 [水面游泳感] 在移动前保存当前位置（用于计算速度）
         this.prevX = this.x;
         this.prevY = this.y;
-        
-        // 🟢 [前置清理] 移除死亡检查，鸭子永远不会死亡
-        // 🟢 [移除] 暴食鸭子逻辑已移除
-        if (this.isSick) { 
-            this.energy -= 0.5; 
-            // 🟢 [前置清理] 移除饿死逻辑，能量最低保持为1
-            if (this.energy <= 0) this.energy = 1; 
-        }
         
         if (state.emergencyTimer > 0) {
             if(this.energy < 50) this.energy += 0.1;
@@ -1189,14 +1295,84 @@ class Duck {
                 cost *= panicRate;
             } else { cost *= CONF.NIGHT_HUNGER_RATE; }
         }
-        // 🟢 [修复饿瘦观感] 灭绝时不再通过 energy 表现"饿死"，改为只走金币扣费逻辑
+        
+        // 🟢 [老龄化体质] 老年鸭子饥饿速度更快
+        if (this.ageStage === 'old') {
+            cost *= 1.2; // 老鸭代谢快/吸收差，饥饿速度 x1.2
+        }
+        
+        // 🛑 [贫瘠惩罚] 焦虑消耗：贫瘠状态下饥饿消耗加倍，移动速度加快
+        if (state.ecoStatus === 'scarcity' && this.onField) {
+            cost *= 2.0; // 饥饿消耗加倍
+            this._anxietySpeedMul = 1.5; // 移动速度加快（在 move 方法中应用）
+        } else {
+            this._anxietySpeedMul = 1.0;
+        }
+        
+        // 🟢 [生命值系统] 新的生存逻辑：能量耗尽时掉血
+        // 🟢 [新手保护] Lv1-2阶段，饥饿不掉血不生病，只停止产出
+        const isLowLevel = (state.level === undefined || state.level < 3);
         if (!isExtinct) {
             this.energy -= cost;
+            // 当能量 <= 0 时，仅当 Lv3 及以上才会掉血
+            if (this.energy <= 0 && !isLowLevel) {
+                // 当能量 <= 0 时，每秒掉血约 3 点（每帧约 0.05）
+                // 🟢 [老龄化体质] 老年鸭子掉血速度更快
+                let hpLoss = 0.05;
+                if (this.ageStage === 'old') {
+                    hpLoss *= 1.5; // 老鸭身体脆，掉血速度 x1.5
+                }
+                this.hp -= hpLoss;
+                // 当 HP <= 0 且未生病时，触发生病状态
+                if (this.hp <= 0 && !this.isSick) {
+                    this.isSick = true;
+                    spawnFloatText("🤢病了", this.x, this.y - 30, 20, '#F44336');
+                    // 🎨 [深度UI优化] 触发生病情报
+                    const { pushTicker } = require('./logic.js');
+                    const duckName = this.type === 'goose' ? '天鹅' : (this.duckType || '鸭子');
+                    pushTicker(`🚑 ${duckName} 病倒了！急需治疗！`, 'critical');
+                    // 生病后能量强制为0
+                    this.energy = 0;
+                    // 生病后不执行后续逻辑（移动/产蛋）
+                    this.move(false);
+                    this._postMotionUpdate();
+                    return;
+                }
+            }
+            // Lv1-2阶段：能量耗尽时只停止产出，不掉血不生病
         } else {
             // 保持能量在正常区间，避免瘦鸭贴图
             this.energy = Math.max(this.energy, 80);
         }
+        // 限制 HP 范围
+        this.hp = Math.max(0, Math.min(this.maxHp, this.hp));
         if (isBinge && this.energy <= 0) this.energy = 1;
+        
+        // 🛑 [贫瘠惩罚] 出逃判定：只有在贫瘠状态下，能量耗尽且HP低时，有概率永久逃离
+        if (state.ecoStatus === 'scarcity' && this.energy <= 0 && this.hp < 30 && this.onField && !this.isSick) {
+            // 每帧约0.5%概率（约3秒1%）
+            if (Math.random() < 0.005) {
+                const duckIndex = state.ducks.indexOf(this);
+                if (duckIndex >= 0) {
+                    const { pushTicker } = require('./logic.js');
+                    const { spawnFloatText } = require('./utils.js');
+                    const duckName = this.type === 'goose' ? '天鹅' : (this.duckType || '鸭子');
+                    pushTicker(`🕊️ 一只 ${duckName} 失望地飞走了...`, 'critical');
+                    spawnFloatText("飞走了...", this.x, this.y - 40, 20, '#FF6B6B');
+                    // 生成飞走特效
+                    for (let i = 0; i < 8; i++) {
+                        const angle = (Math.PI * 2 * i) / 8;
+                        const offsetX = Math.cos(angle) * 20;
+                        const offsetY = Math.sin(angle) * 20;
+                        const { spawnParticle } = require('./effects.js');
+                        spawnParticle(this.x + offsetX, this.y + offsetY, '#FFD54F');
+                    }
+                    // 永久移除
+                    state.ducks.splice(duckIndex, 1);
+                    return; // 不再执行后续逻辑
+                }
+            }
+        }
         
         // 🟢 [前置清理] 移除撑死逻辑，overeatVal 仅用于记录，不影响生命
         if (isFlooded) {
@@ -1213,52 +1389,70 @@ class Duck {
         // 原逻辑：energy > 20 才产蛋，现在移除这个限制
         // 🟢 [水质恶化停产] 必须未灭绝 且 水质未严重污染（isFlooded 即密度 > 100%）才产蛋
         if (!isExtinct && !isFlooded) {
-            // 🟢 Level 1 新手优化：产蛋间隔可配置
-            let baseRate = CONF.LAY_EGG_RATE || 100;
-            let rate = isBinge ? Math.floor(baseRate * 0.7) : baseRate;
+            // 🌿 [生态平衡系统] 获取当前生态密度
+            const totalPlants = state.plants.length + (state.overflowPlants || 0);
+            const density = totalPlants / (state.levelDuckweedCap || 200);
             
-            // 🟢 [扩展系统] 应用成长阶段对产蛋率的影响
-            if (this.ageStage) {
-                const stageMul = getGrowthStageMultipliers(this.ageStage);
-                rate = Math.floor(rate / stageMul.eggRate);  // 产蛋率越高，间隔越短
-            }
+            // 🛑 贫瘠惩罚：密度过低，停止产蛋（天鹅通常不受普通浮萍影响）
+            // 但鸭子仍然会移动和寻找食物（焦虑乱跑）
+            const shouldLayEgg = !(density < 0.15 && this.type !== 'goose');
             
-            // 🟢 [扩展系统] 应用季节性对产蛋率的影响
-            if (this.seasonalEffect && state && state.currentSeason) {
-                const seasonMul = getSeasonalMultipliers(this.seasonalEffect, state.currentSeason);
-                rate = Math.floor(rate / seasonMul.eggRate);
-            }
-            
-            // 🟢 [批次9] 成长过老惩罚：growth > 80 的鸭 income_rate * 0.85
-            let incomeRate = this.growth > 80 ? 0.85 : 1.0;
-            // 🟢 [环境系统] 使用统一的环境倍率计算
-            const duckTypeCfg = CONF.DUCK_TYPES[this.duckType || 'normal'];
-            const effective = computeDuckEffectiveMultipliers(duckTypeCfg, state.env || { timeOfDay: 'day', weather: 'normal', water: 'normal', intensity: 1.0 }, this);
-            
-            // 🟢 [批次13] 应用同类型堆叠惩罚
-            let sameTypePenaltyMul = 1.0;
-            if (state.levelSameTypePenalty > 0) {
-                let typeCounts = {};
-                state.ducks.forEach(d => {
-                    if (d && d.onField && d.duckType) {
-                        typeCounts[d.duckType] = (typeCounts[d.duckType] || 0) + 1;
-                    }
-                });
-                let myCount = typeCounts[this.duckType] || 0;
-                if (myCount > 5) {
-                    let penalty = state.levelSameTypePenalty * 0.08 * (myCount - 5);
-                    sameTypePenaltyMul = Math.max(0.6, 1.0 - penalty);
+            if (!shouldLayEgg) {
+                // 视觉反馈：头顶偶尔冒个问号或感叹号
+                if (this.age % 120 === 0) {
+                    const { spawnFloatText } = require('./utils.js');
+                    spawnFloatText("🌿?", this.x, this.y - 40, 16, '#FFA000');
                 }
-            }
-            let finalIncomeRate = incomeRate * effective.income * sameTypePenaltyMul;
-            
-            if (this.type === 'female' && this.age % Math.floor(rate / finalIncomeRate) === 0) { 
-                this.spawnProduct('egg', null, '🥚'); 
-            }
-            // 🟢 [修复] 天鹅必须吃了荷花才产钻石
-            if (this.type === 'goose' && this.lotusEaten > 0 && this.age % 200 === 0) { 
-                this.spawnProduct('swan_egg', null, '💎');
-                this.lotusEaten--;  // 消耗一次荷花储备
+            } else {
+                // 只有在允许产蛋的情况下才执行产蛋逻辑
+                
+                // 🟢 Level 1 新手优化：产蛋间隔可配置
+                let baseRate = CONF.LAY_EGG_RATE || 100;
+                let rate = isBinge ? Math.floor(baseRate * 0.7) : baseRate;
+                
+                // ☣️ 污染惩罚：密度过高，降低产蛋频率（增加30%的产蛋间隔）
+                if (density > 0.8) {
+                    rate = Math.floor(rate * 1.3); // 产蛋间隔增加30%
+                }
+                
+                // 🟢 [扩展系统] 应用成长阶段对产蛋率的影响
+                if (this.ageStage) {
+                    const stageMul = getGrowthStageMultipliers(this.ageStage);
+                    rate = Math.floor(rate / stageMul.eggRate);  // 产蛋率越高，间隔越短
+                }
+                
+                
+                // 🟢 [批次9] 成长过老惩罚：growth > 80 的鸭 income_rate * 0.85
+                let incomeRate = this.growth > 80 ? 0.85 : 1.0;
+                // 🟢 [环境系统] 使用统一的环境倍率计算
+                const duckTypeCfg = CONF.DUCK_TYPES[this.duckType || 'normal'];
+                const effective = computeDuckEffectiveMultipliers(duckTypeCfg, state.env || { timeOfDay: 'day', weather: 'normal', water: 'normal', intensity: 1.0 }, this);
+                
+                // 🟢 [批次13] 应用同类型堆叠惩罚
+                let sameTypePenaltyMul = 1.0;
+                if (state.levelSameTypePenalty > 0) {
+                    let typeCounts = {};
+                    state.ducks.forEach(d => {
+                        if (d && d.onField && d.duckType) {
+                            typeCounts[d.duckType] = (typeCounts[d.duckType] || 0) + 1;
+                        }
+                    });
+                    let myCount = typeCounts[this.duckType] || 0;
+                    if (myCount > 5) {
+                        let penalty = state.levelSameTypePenalty * 0.08 * (myCount - 5);
+                        sameTypePenaltyMul = Math.max(0.6, 1.0 - penalty);
+                    }
+                }
+                let finalIncomeRate = incomeRate * effective.income * sameTypePenaltyMul;
+                
+                if (this.type === 'female' && this.age % Math.floor(rate / finalIncomeRate) === 0) { 
+                    this.spawnProduct('egg', null, '🥚'); 
+                }
+                // 🟢 [修复] 天鹅必须吃了荷花才产钻石
+                if (this.type === 'goose' && this.lotusEaten > 0 && this.age % 200 === 0) { 
+                    this.spawnProduct('swan_egg', null, '💎');
+                    this.lotusEaten--;  // 消耗一次荷花储备
+                }
             }
         }
         
@@ -1276,6 +1470,51 @@ class Duck {
         // 这里只保留计时器重置逻辑（用于其他可能的用途）
         if (!isExtinct) {
             this.hungerCostTimer = 0;
+        }
+        
+        // 🟢 [磁铁鸭优化] 只有饿了才吸，且只吸最近的几个，防止抢占所有资源
+        if (this.hasAbility('magnet') && this.onField && this.energy < 90) {
+            const range = this.typeConfig?.specialAbility?.range || 150;
+            const attractSpeed = 0.02; // 降低速度，让浮萍缓缓飘来
+            const maxTargets = 3;      // 限制数量，只吸最近的3个
+            const minDist = 10;        // 最小距离，防止重叠
+            const rangeSq = range * range;
+            const minDistSq = minDist * minDist;
+            
+            // 收集范围内符合条件的浮萍，并计算距离
+            const candidates = [];
+            for (let p of state.plants) {
+                if (p.isDead || p.isLotus) continue;
+                const dx = this.x - p.x;
+                const dy = this.y - p.y;
+                const distSq = dx * dx + dy * dy;
+                
+                if (distSq < rangeSq && distSq > minDistSq) {
+                    candidates.push({
+                        plant: p,
+                        distSq: distSq,
+                        dx: dx,
+                        dy: dy
+                    });
+                }
+            }
+            
+            // 按距离排序，取最近的maxTargets个
+            candidates.sort((a, b) => a.distSq - b.distSq);
+            const targets = candidates.slice(0, maxTargets);
+            
+            // 吸附最近的浮萍
+            let pulledCount = 0;
+            for (let target of targets) {
+                target.plant.x += target.dx * attractSpeed;
+                target.plant.y += target.dy * attractSpeed;
+                pulledCount++;
+            }
+            
+            // 🟢 [视觉反馈] 偶尔显示磁力效果提示
+            if (pulledCount > 0 && state.frameCount % 60 === 0 && Math.random() < 0.3) {
+                spawnFloatText("⚡️", this.x, this.y - 20, 14, '#2196F3');
+            }
         }
         
         this.move(isBinge);
@@ -1655,7 +1894,11 @@ class Duck {
 
         // desired speed: 提高移动速度，让鸭子游得更快
         const baseMax = isBinge ? 2.5 : 2.2;  // 从1.9/1.6提升到2.5/2.2
-        const maxSpeed = baseMax + Math.min(0.8, dist * 0.015);  // 增加距离加成
+        let maxSpeed = baseMax + Math.min(0.8, dist * 0.015);  // 增加距离加成
+        // 🛑 [贫瘠惩罚] 应用焦虑速度倍率（焦躁乱跑）
+        if (this._anxietySpeedMul) {
+            maxSpeed *= this._anxietySpeedMul;
+        }
         const inv = dist > 0.001 ? (1 / dist) : 0;
         let dvx = ddx * inv * maxSpeed;
         let dvy = ddy * inv * maxSpeed;
@@ -1876,8 +2119,17 @@ class Duck {
         this.target = plant;
         this.targetX = plant.x;
         this.targetY = plant.y;
-        // 🟢 [调优] 明显降低点头频率：一次啄食后至少 ~0.6s 不再啄
-        this._peckCooldown = 36;
+        // 🟢 [修复] 啄食冷却受 eatSpeedMultiplier 影响，让高吃速鸭子更频繁啄食
+        // 计算当前有效吃速倍率
+        const duckTypeCfg = CONF.DUCK_TYPES[this.duckType || 'normal'];
+        const effective = computeDuckEffectiveMultipliers(
+            duckTypeCfg,
+            state.env || { timeOfDay: 'day', weather: 'normal', water: 'normal', intensity: 1.0 },
+            this
+        );
+        // 基础冷却36帧，吃速越高冷却越短（最短10帧）
+        const baseCooldown = 36;
+        this._peckCooldown = Math.max(10, Math.floor(baseCooldown / (effective.eatSpeed || 1.0)));
         return true;
     }
 
@@ -1952,7 +2204,14 @@ class Duck {
         this._lastEatFrame = state.frameCount || 0;
 
         // 体力恢复
-        this.energy = 100;
+        // 🛑 [贫瘠惩罚] 营养不良：贫瘠状态下恢复减半
+        if (state.ecoStatus === 'scarcity') {
+            this.energy = Math.min(100, this.energy + 50); // 正常是100，贫瘠时只恢复50
+            const { spawnFloatText } = require('./utils.js');
+            spawnFloatText("吃不饱...", this.x, this.y - 30, 16, '#FFA000');
+        } else {
+            this.energy = 100;
+        }
 
         // 环境倍率（用于成长）
         const duckTypeCfg = CONF.DUCK_TYPES[this.duckType || 'normal'];
@@ -2133,6 +2392,22 @@ class Duck {
                 ctx.restore();
             }
         }
+        
+        // 🟢 [灯笼鸭] 在夜晚时绘制黄色光圈（照亮效果）
+        if (this.onField && this.hasAbility('lantern') && state.isNight) {
+            ctx.save();
+            ctx.globalAlpha = 0.25; // 半透明
+            ctx.globalCompositeOperation = 'lighter'; // 发光效果
+            ctx.shadowBlur = 30;
+            ctx.shadowColor = '#FFD700'; // 金黄色
+            ctx.fillStyle = '#FFD700';
+            ctx.beginPath();
+            ctx.arc(0, 0, 180, 0, Math.PI * 2); // 半径180，匹配光环范围
+            ctx.fill();
+            ctx.globalCompositeOperation = 'source-over'; // 恢复
+            ctx.shadowBlur = 0;
+            ctx.restore();
+        }
 
         // 🟢 [批次9] 仅当打开鸭棚弹窗时，在水面鸭上方显示 growth%
         if (this.onField && state.showBarn) {
@@ -2149,10 +2424,149 @@ class Duck {
             ctx.fillText(growthText, 0, -50);
             ctx.restore();
         }
+        
+        ctx.restore(); // 结束整个draw的ctx.save()（在2130行的ctx.save()）
+        
+        // 🟢 [灯笼鸭] 在夜晚时绘制黄色光圈（照亮效果）- 在世界坐标系中绘制
+        if (this.onField && this.hasAbility('lantern') && state.isNight) {
+            ctx.save();
+            ctx.globalAlpha = 0.25; // 半透明
+            ctx.globalCompositeOperation = 'lighter'; // 发光效果
+            ctx.shadowBlur = 30;
+            ctx.shadowColor = '#FFD700'; // 金黄色
+            ctx.fillStyle = '#FFD700';
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, 180, 0, Math.PI * 2); // 在世界坐标系中，半径180，匹配光环范围
+            ctx.fill();
+            ctx.globalCompositeOperation = 'source-over'; // 恢复
+            ctx.shadowBlur = 0;
+            ctx.restore();
+        }
         // 🟢 [移除] 暴食鸭子血条绘制已移除
         if (this.isPanicked) { ctx.save(); let shakeX = Math.random() * 4 - 2; let shakeY = Math.random() * 4 - 2; ctx.font = "30px Arial"; ctx.fillText("😱", shakeX, -40 + shakeY); ctx.restore(); } 
         else if (this.isSick && IMG.duck_sick && IMG.duck_sick.complete) { ctx.save(); let alpha = 0.5 + 0.5 * Math.sin(state.frameCount * 0.2); ctx.globalAlpha = alpha; drawSafe(IMG.duck_sick, -10, -50, 20, 20); ctx.restore(); } 
         else if (this.overeatVal > 0) { ctx.font = "20px Arial"; ctx.fillText("🤢", 0, -45); }
+        
+        // 🟢 [医生鸭状态显示] 如果医生鸭能量不足（无法治疗），显示"⚡↓"
+        if (this.onField && this.hasAbility && this.hasAbility('medic') && this.energy < 30) {
+            ctx.save();
+            ctx.font = "16px Arial";
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#666666'; // 灰色表示疲惫
+            ctx.fillText("⚡↓", this.x, this.y - 50);
+            ctx.restore();
+        }
+        
+        // 🎨 [深度UI优化] 意图气泡 (Intent Bubble) - 在鸭子头顶显示
+        if (this.onField) {
+            ctx.save();
+            const bob = this._getBob ? this._getBob(state.frameCount || 0) : { y: 0 };
+            const bubbleY = this.y + bob.y - 30; // 头顶30px处
+            
+            // 生病：显示 🚑 并带有红色脉冲光圈
+            if (this.isSick) {
+                ctx.save();
+                // 红色脉冲光圈
+                const pulseAlpha = 0.3 + 0.2 * Math.sin((state.frameCount || 0) * 0.2);
+                ctx.globalAlpha = pulseAlpha;
+                ctx.fillStyle = '#F44336';
+                ctx.beginPath();
+                ctx.arc(this.x, bubbleY, 15, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+                // 救护车图标
+                ctx.font = "20px Arial";
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText("🚑", this.x, bubbleY);
+            }
+            // 能量低且在水面：显示 🏠 提示该收回了
+            else if (this.energy < 30 && this.onField) {
+                ctx.font = "18px Arial";
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText("🏠", this.x, bubbleY);
+            }
+            // 医生鸭正在治疗：显示 💉
+            else if (this.hasAbility && this.hasAbility('medic') && this.energy >= 30) {
+                // 检查是否在治疗范围内有病鸭
+                const sickNearby = state.ducks && state.ducks.some(d => {
+                    if (!d || d === this || !d.onField || !d.isSick) return false;
+                    const dx = d.x - this.x;
+                    const dy = d.y - this.y;
+                    return Math.hypot(dx, dy) < 100; // 治疗范围
+                });
+                if (sickNearby) {
+                    ctx.font = "18px Arial";
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText("💉", this.x, bubbleY);
+                }
+            }
+            // 磁铁鸭正在吸浮萍：显示 🧲
+            else if (this.hasAbility && this.hasAbility('magnet') && this.energy < 90) {
+                ctx.font = "18px Arial";
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText("🧲", this.x, bubbleY);
+            }
+            ctx.restore();
+        }
+        
+        // 🎨 [深度UI优化] 微型血条/能量条 - 在鸭子脚下，仅在异常时显示
+        if (this.onField) {
+            const bob = this._getBob ? this._getBob(state.frameCount || 0) : { y: 0 };
+            const barY = this.y + bob.y + 30; // 脚下30px处（稍微下移，避免被遮挡）
+            const barW = 45; // 稍微加宽
+            const barH = 4; // 增加高度，从3px改为4px，更容易看到
+            
+            // HP 条：仅当 hp < maxHp 时显示红色粗条（包括生病时）
+            // 🟢 [修复] 确保 hp 和 maxHp 已初始化
+            if (this.hp === undefined) this.hp = 100;
+            if (this.maxHp === undefined) this.maxHp = 100;
+            
+            // 🟢 [修复] 生病时也显示血条（即使 hp 可能还是 100）
+            if (this.hp < this.maxHp || this.isSick) {
+                ctx.save();
+                // 🟢 [修复] 生病时强制显示血条，即使 hp 是 100
+                let hpRatio = this.isSick ? Math.max(0.1, this.hp / this.maxHp) : Math.max(0, Math.min(1, this.hp / this.maxHp));
+                if (this.isSick && this.hp >= this.maxHp) {
+                    hpRatio = 0.3; // 生病但 hp 满时，显示 30% 血条（表示状态异常）
+                }
+                // 背景（更明显，带阴影效果）
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+                ctx.fillRect(this.x - barW / 2 - 2, barY - 2, barW + 4, barH + 4);
+                // 血条（更粗更明显）
+                ctx.fillStyle = this.isSick ? '#E91E63' : '#F44336'; // 生病时用更深的红色
+                ctx.fillRect(this.x - barW / 2, barY, barW * hpRatio, barH);
+                // 添加白色描边使其更明显
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(this.x - barW / 2, barY, barW, barH);
+                ctx.restore();
+            }
+            
+            // Energy 条：仅当 energy < 50 时显示黄色细条
+            if (this.energy !== undefined && this.energy < 50) {
+                ctx.save();
+                const energyRatio = Math.max(0, Math.min(1, this.energy / 100));
+                const energyBarY = barY + ((this.hp < this.maxHp || this.isSick) ? barH + 3 : 0); // 如果有HP条，放在下方
+                const energyBarH = 3; // 能量条稍细一点
+                // 背景
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+                ctx.fillRect(this.x - barW / 2 - 1, energyBarY - 1, barW + 2, energyBarH + 2);
+                // 能量条
+                ctx.fillStyle = '#FFC107';
+                ctx.fillRect(this.x - barW / 2, energyBarY, barW * energyRatio, energyBarH);
+                // 添加描边
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(this.x - barW / 2, energyBarY, barW, energyBarH);
+                ctx.restore();
+            }
+        }
+        
         // 🟢 [资源重构] 移除 Lv 显示，不再显示 male/female/level 标签
         // 🟢 [移除] 能量条已移除，不再显示
         ctx.restore();

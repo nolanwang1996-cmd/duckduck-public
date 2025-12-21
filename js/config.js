@@ -133,10 +133,11 @@ function mergeDuckTypes() {
                 coldResist: duckData.coldResist || duckData.ignoreColdPenalty || false,
                 unlock: duckData.unlock,
                 traits: duckData.traits,
+                // 🟢 [机制型鸭子] 特殊能力
+                specialAbility: duckData.specialAbility || null,
                 // 🟢 [扩展系统] 新增属性
                 personality: duckData.personality || { type: 'balanced', description: '性格均衡' },
                 socialBehavior: duckData.socialBehavior || { type: 'neutral', groupBonus: 0.0, conflictThreshold: 10 },
-                seasonalEffect: duckData.seasonalEffect || {},
                 genetics: duckData.genetics || { baseStats: { strength: 5, endurance: 5, intelligence: 5 }, inheritable: false },
                 environmentResist: duckData.environmentResist || { cold: 0.0, heat: 0.0, drought: 0.0, wind: 0.0 },
                 // 🟢 [价格系统] 读取价格属性

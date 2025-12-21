@@ -62,6 +62,9 @@ function loadGeneratedLevels() {
                 const baseGrowthPerSec = duckweedGrowth.basePerSec || 0.02;
                 const climate = env.climate || 'normal';
                 const sunlightSliderValue = env.sunlightSliderValue || 50;
+                // 🟢 [修复背景配置] 保留 pondBackground 和 weather 字段
+                const pondBackground = env.pondBackground;
+                const weather = env.weather;
                 
                 // 根据气候设置
                 const isCold = climate === 'cold';
@@ -83,7 +86,10 @@ function loadGeneratedLevels() {
                         climate: climate,
                         duckweedGrowth: {
                             basePerSec: baseGrowthPerSec
-                        }
+                        },
+                        // 🟢 [修复背景配置] 保留 pondBackground 和 weather 字段
+                        pondBackground: pondBackground,
+                        weather: weather
                     },
                     climate: {
                         cold: isCold,
@@ -553,27 +559,132 @@ const GENERATED = loadGeneratedLevels();
 const LEVELS = (GENERATED && GENERATED.length > 0) ? GENERATED : LEVELS_STATIC;
 
 /**
- * 🟢 [关卡系统落地] 获取最新关卡列表（支持运行时刷新）
+ * 🎭 [AI导演系统] 动态生成关卡（Lv 21+）
+ * @param {number} levelIndex - 关卡索引（从0开始）
+ * @param {Object} playerProfile - 玩家画像 { style, winStreak, loseStreak, history }
+ * @returns {Object} 关卡配置对象
+ */
+function generateProceduralLevel(levelIndex, playerProfile = null) {
+    const profile = playerProfile || { style: 'balanced', winStreak: 0, loseStreak: 0 };
+    
+    // 基础目标金额（指数增长，从 Lv 20 的 120000 开始递增）
+    // levelIndex >= 20，所以 relativeLevel = levelIndex - 20
+    const relativeLevel = levelIndex - 20;
+    const baseTarget = 120000 * Math.pow(1.15, relativeLevel);
+    
+    // 环境名称池
+    const envNames = {
+        scarcity: ['贫瘠的荒原', '干旱之地', '寸草不生'],
+        normal: ['平静池塘', '和谐水域', '生态平衡'],
+        polluted: ['污染水域', '过度拥挤', '生态危机'],
+        cold: ['冰封池塘', '严寒考验', '极地挑战'],
+        heat: ['炎热沙漠', '酷暑考验', '高温挑战']
+    };
+    
+    // 根据玩家画像调整难度
+    let targetMoney = baseTarget;
+    let marketVolatility = 0.1;
+    let trashStormFreq = 0.3;
+    let environment = 'normal';
+    let environmentName = envNames.normal[Math.floor(Math.random() * envNames.normal.length)];
+    
+    if (profile.style === 'idler') {
+        // 挂机党：增加垃圾风暴频率
+        trashStormFreq = 0.6;
+        environmentName = '垃圾风暴 ' + environmentName;
+    } else if (profile.style === 'capitalist') {
+        // 有钱人：高波动市场，目标提高
+        marketVolatility = 0.2;
+        targetMoney = baseTarget * 1.5;
+        environmentName = '市场波动 ' + environmentName;
+    } else if (profile.loseStreak >= 2) {
+        // 连败：生成福利关
+        targetMoney = baseTarget * 0.6;
+        environment = 'Breeding'; // 繁殖环境，更容易
+        environmentName = '福利关卡 - ' + environmentName;
+    } else if (profile.style === 'rusher') {
+        // 速通党：时间压力
+        targetMoney = baseTarget * 1.2;
+        environmentName = '时间挑战 ' + environmentName;
+    }
+    
+    // 随机选择环境类型（如果未指定）
+    if (environment === 'normal') {
+        const envTypes = ['normal', 'cold', 'heat', 'scarcity'];
+        environment = envTypes[Math.floor(Math.random() * envTypes.length)];
+        if (envNames[environment]) {
+            environmentName = envNames[environment][Math.floor(Math.random() * envNames[environment].length)];
+        }
+    }
+    
+    // 生成关卡配置
+    // 基于 Lv 20 的数值平滑递增
+    const levelConfig = {
+        id: levelIndex + 1,
+        name: `无尽挑战 Lv.${levelIndex + 1} - ${environmentName}`,
+        moneyStart: Math.floor(5000 + relativeLevel * 500), // Lv 20 起始 5000
+        moneyTarget: Math.floor(targetMoney),
+        durationSec: 600, // 10分钟
+        duckweedStart: 40 + relativeLevel * 5,
+        duckweedCap: 200 + relativeLevel * 20,
+        duckweedGrowthPerSec: 0.8 + (relativeLevel * 0.02), // Lv 20 基础 0.8
+        overflowFinePerSec: 0.5 + (relativeLevel * 0.05), // Lv 20 基础 0.5
+        climate: {
+            cold: environment === 'cold',
+            nightCycle: relativeLevel % 3 === 0, // 每3关开启一次昼夜
+            nightRatio: 0.3
+        },
+        restrictions: {
+            maxFieldDucks: 10 + Math.floor(relativeLevel / 5),
+            sameTypePenalty: Math.min(0.3, 0.1 + relativeLevel * 0.01)
+        },
+        unlockDucks: ['normal'], // 动态关卡不解锁新鸭子
+        unlockReward: [],
+        features: [],
+        featureFlags: { 
+            trash: trashStormFreq > 0.4, 
+            chest: false, 
+            polluted: environment === 'polluted' 
+        },
+        events: {
+            enabled: true,
+            pool: ['trashStorm', 'coldSnap', 'marketBoom', 'inspection'],
+            intensity: Math.min(0.8, 0.3 + relativeLevel * 0.02)
+        },
+        economy: {
+            marketVolatility: marketVolatility
+        },
+        environment: environment // 环境类型
+    };
+    
+    return levelConfig;
+}
+
+/**
+ * 🟢 [关卡系统落地] 获取最新关卡列表（支持运行时刷新和动态生成）
  * 每次调用都会重新读取 levels_generated.json，如果不存在则回退到静态关卡
+ * 前 20 关使用静态配置，Lv 21+ 使用动态生成
  */
 function getLevelsFresh() {
     const STRICT_LEVELS = true; // 开发阶段建议 true，上线可改 false
     const g = loadGeneratedLevels();
     
-    if (!g || g.length === 0) {
-        if (STRICT_LEVELS) {
-            console.error('[levels] FATAL: levels_generated.json not loaded');
-            return []; // 让上层 startLevel 直接提示"没有关卡数据"
-        }
-        console.warn('[levels] using hardcoded LEVELS because levels_generated.json not loaded');
-        return LEVELS_STATIC;
+    // 获取静态关卡（前20关）
+    let staticLevels = [];
+    if (g && g.length > 0) {
+        staticLevels = g;
+    } else if (!STRICT_LEVELS) {
+        staticLevels = LEVELS_STATIC;
     }
     
-    return g;
+    // 如果请求的关卡索引超出静态关卡范围，使用动态生成
+    // 这个逻辑会在 logic.js 的 applyLevelConfig 中调用
+    return staticLevels;
 }
 
 module.exports = {
     LEVELS,
     LEVELS_STATIC,  // 保留静态关卡供参考
-    getLevelsFresh  // 🟢 [关卡系统落地] 导出刷新函数
+    getLevelsFresh,  // 🟢 [关卡系统落地] 导出刷新函数
+    generateProceduralLevel  // 🎭 [AI导演系统] 导出动态生成函数
 };

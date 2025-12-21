@@ -37,9 +37,9 @@ function drawModalPanel(rect, title, options = {}) {
     ctx.save();
     ctx.globalAlpha = transform.alpha;
     
-    // 遮罩
+    // 遮罩（🟢 再提升30%透明度）
     if (showMask) {
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.46475)';  // 0.3575 * 1.3 = 0.46475
         ctx.fillRect(0, 0, screenWidth, screenHeight);
     }
     
@@ -62,9 +62,9 @@ function drawModalPanel(rect, title, options = {}) {
     ctx.roundRect(rect.x, actualY, rect.w, rect.h, UI_RADIUS.R_PANEL);
     ctx.fill();
     
-    // 顶部高光带
-    ctx.globalAlpha = 0.22 * transform.alpha;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+    // 顶部高光带（🟢 再提升30%透明度）
+    ctx.globalAlpha = 0.1859 * transform.alpha;  // 0.143 * 1.3 = 0.1859
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.2028)';  // 0.156 * 1.3 = 0.2028
     ctx.beginPath();
     ctx.roundRect(rect.x + 2, actualY + 2, rect.w - 4, Math.max(10, Math.floor(rect.h * 0.10)), UI_RADIUS.R_PANEL - 2);
     ctx.fill();

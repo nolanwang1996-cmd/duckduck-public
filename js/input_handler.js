@@ -17,7 +17,7 @@ const {
 const { 
     getTopHudLayout, getRightIconLayout, getBottomControlsLayout, 
     getPopupLayout, getBagGridLayout, getShopLayout, getRankLayout, 
-    getPausedLayout, getDogPopupLayout, getWarehouseLayout, 
+    getPausedLayout, getSettingsLayout, getDogPopupLayout, getWarehouseLayout, 
     getStartLayout, getLevelUpLayout, getStoryLayout, getGuideLayout, 
     getGameOverLayout 
 } = require('./ui_layout.js');
@@ -125,6 +125,9 @@ function updateClickableCandidates() {
 function handleTouchStart(e) {
     let x = e.touches[0].clientX, y = e.touches[0].clientY;
     
+    // 🟢 初始化滚动相关变量
+    state.lastY = y;
+    
     // 🟢 [修复] 在函数顶部统一声明 modalManager 和 modal，避免重复声明和作用域问题
     const modalManager = require('./ui/modal_manager.js');
     const modal = modalManager.isOpen() ? modalManager.top() : null;
@@ -164,14 +167,24 @@ function handleTouchStart(e) {
     // 3. 通用弹窗 (Supply/LevelSelect/Pause/Warehouse)
     // 🟢 [修复] 只有当鸭棚未打开时才处理这些
     if (modal && !isBarnActive) {
+        // 🟢 处理设置弹窗（使用新的设置弹窗）
+        if (modal.type === 'settings') {
+            console.log('[input_handler] 设置弹窗点击', { x, y, modal: modal.type });
+            const { handleSettingsClick } = require('./ui/settings_modal.js');
+            const result = handleSettingsClick(x, y);
+            console.log('[input_handler] handleSettingsClick 返回', result);
+            if (result) {
+                return;
+            }
+        }
+        
         // 🟢 [修复] 处理暂停弹窗按钮点击
-        if (modal.type === 'pause' || modal.type === 'settings') {
-            const { getPausedLayout } = require('./ui_layout.js');
-            const paused = getPausedLayout();
-            const popup = paused.popup;
+        if (modal.type === 'pause') {
+            const layout = getPausedLayout();
+            const popup = layout.popup;
             
             // 音乐按钮
-            if (checkBtn(x, y, paused.musicButton.x, paused.musicButton.y, paused.musicButton.w, paused.musicButton.h)) {
+            if (checkBtn(x, y, layout.musicButton.x, layout.musicButton.y, layout.musicButton.w, layout.musicButton.h)) {
                 state.settings.bgm = !state.settings.bgm;
                 AUDIO.play('btn');
                 AUDIO.checkBGM(state);
@@ -180,7 +193,7 @@ function handleTouchStart(e) {
             }
             
             // 音效按钮
-            if (checkBtn(x, y, paused.audioButton.x, paused.audioButton.y, paused.audioButton.w, paused.audioButton.h)) {
+            if (checkBtn(x, y, layout.audioButton.x, layout.audioButton.y, layout.audioButton.w, layout.audioButton.h)) {
                 state.settings.audio = !state.settings.audio;
                 AUDIO.play('btn');
                 saveGame();
@@ -188,7 +201,7 @@ function handleTouchStart(e) {
             }
             
             // 关闭按钮
-            if (checkBtn(x, y, paused.closeButton.x, paused.closeButton.y, paused.closeButton.w, paused.closeButton.h)) {
+            if (checkBtn(x, y, layout.closeButton.x, layout.closeButton.y, layout.closeButton.w, layout.closeButton.h)) {
                 state.scene = 'playing';
                 modalManager.pop();
                 AUDIO.play('btn');
@@ -196,7 +209,7 @@ function handleTouchStart(e) {
             }
             
             // 回到游戏按钮
-            if (checkBtn(x, y, paused.resumeButton.x, paused.resumeButton.y, paused.resumeButton.w, paused.resumeButton.h)) {
+            if (checkBtn(x, y, layout.resumeButton.x, layout.resumeButton.y, layout.resumeButton.w, layout.resumeButton.h)) {
                 state.scene = 'playing';
                 modalManager.pop();
                 AUDIO.play('btn');
@@ -204,7 +217,7 @@ function handleTouchStart(e) {
             }
             
             // 🟢 [修复] 保存并退出按钮
-            if (checkBtn(x, y, paused.saveExitButton.x, paused.saveExitButton.y, paused.saveExitButton.w, paused.saveExitButton.h)) {
+            if (checkBtn(x, y, layout.saveExitButton.x, layout.saveExitButton.y, layout.saveExitButton.w, layout.saveExitButton.h)) {
                 try {
                     // 🟢 [修复] 先保存游戏，确保数据持久化
                     saveGame();
@@ -238,7 +251,7 @@ function handleTouchStart(e) {
             }
             
             // 重置进度按钮
-            if (checkBtn(x, y, paused.resetButton.x, paused.resetButton.y, paused.resetButton.w, paused.resetButton.h)) {
+            if (checkBtn(x, y, layout.resetButton.x, layout.resetButton.y, layout.resetButton.w, layout.resetButton.h)) {
                 wx.showModal({
                     title: '重置进度',
                     content: '确定要清空所有金币和鸭子，重新开始吗？',
@@ -253,32 +266,8 @@ function handleTouchStart(e) {
                 return;
             }
             
-            // 模式切换按钮
-            if (checkBtn(x, y, paused.modeSwitchButton.x, paused.modeSwitchButton.y, paused.modeSwitchButton.w, paused.modeSwitchButton.h)) {
-                const modes = ['campaign', 'endless', 'daily'];
-                const currentIdx = modes.indexOf(state.gameMode || 'campaign');
-                state.gameMode = modes[(currentIdx + 1) % modes.length];
-                saveGame();
-                AUDIO.play('btn');
-                return;
-            }
-            
-            // 分享码按钮
-            if (checkBtn(x, y, paused.shareCodeButton.x, paused.shareCodeButton.y, paused.shareCodeButton.w, paused.shareCodeButton.h)) {
-                // 分享码功能
-                AUDIO.play('btn');
-                return;
-            }
-            
-            // 🟢 [批次17] 关卡码功能已隐藏 - 粘贴按钮点击已禁用
-            // if (checkBtn(x, y, paused.pasteCodeButton.x, paused.pasteCodeButton.y, paused.pasteCodeButton.w, paused.pasteCodeButton.h)) {
-            //     state.showPasteCode = true;
-            //     AUDIO.play('btn');
-            //     return;
-            // }
-            
             // 重置账号按钮
-            if (checkBtn(x, y, paused.hardResetButton.x, paused.hardResetButton.y, paused.hardResetButton.w, paused.hardResetButton.h)) {
+            if (checkBtn(x, y, layout.hardResetButton.x, layout.hardResetButton.y, layout.hardResetButton.w, layout.hardResetButton.h)) {
                 wx.showModal({
                     title: '⚠️ 重置账号',
                     content: '确定要清空所有数据吗？此操作不可恢复！',
@@ -292,13 +281,19 @@ function handleTouchStart(e) {
                 });
                 return;
             }
-            
-            // 🟢 [批次18] 研究面板按钮
-            const researchBtn = { x: paused.pasteCodeButton.x, y: paused.pasteCodeButton.y + 55, w: paused.pasteCodeButton.w, h: 42 };
-            if (checkBtn(x, y, researchBtn.x, researchBtn.y, researchBtn.w, researchBtn.h)) {
-                state.showResearch = true;
-                AUDIO.play('btn');
-                return;
+
+            if (!isSettings) {
+                // 模式切换按钮
+                if (checkBtn(x, y, layout.modeSwitchButton.x, layout.modeSwitchButton.y, layout.modeSwitchButton.w, layout.modeSwitchButton.h)) {
+                    const modes = ['campaign', 'endless', 'daily'];
+                    const currentIdx = modes.indexOf(state.gameMode || 'campaign');
+                    state.gameMode = modes[(currentIdx + 1) % modes.length];
+                    saveGame();
+                    AUDIO.play('btn');
+                    return;
+                }
+                
+                // 🟢 [已删除] 分享码和研究面板功能已移除
             }
             
             // 点击弹窗外部不关闭（暂停弹窗不允许点击遮罩关闭）
@@ -306,157 +301,165 @@ function handleTouchStart(e) {
         }
         
         if (modal.type === 'warehouse') {
-            const { getWarehouseLayout } = require('./ui_layout.js');
-            const warehouse = getWarehouseLayout();
-            const popup = warehouse.popup;
-            // 🟢 [指令9.2] Tab切换
-            const currentTab = state.warehouseTab || 'inventory';
-            const tabY = popup.py + 60;
-            const tabH = 36;
-            const tabW = (popup.w - 40) / 2;
-            const tabX0 = popup.px + 20;
-            const tabs = ['inventory', 'orders'];
+            // 🟢 修复：先检查关闭按钮
+            const { drawWarehouseModal } = require('./ui/warehouse_modal.js');
+            const modalInfo = drawWarehouseModal();
             
-            for (let idx = 0; idx < tabs.length; idx++) {
-                const tabX = tabX0 + idx * (tabW + 10);
-                if (checkBtn(x, y, tabX, tabY, tabW, tabH)) {
-                    state.warehouseTab = tabs[idx];
+            if (modalInfo && modalInfo.closeButtonRect) {
+                const { x: closeX, y: closeY, w: closeW, h: closeH } = modalInfo.closeButtonRect;
+                if (x >= closeX && x <= closeX + closeW && y >= closeY && y <= closeY + closeH) {
+                    modalManager.pop();
                     AUDIO.play('btn');
                     return;
                 }
             }
             
-            // 🟢 [指令9.2] 订单Tab：交付按钮
-            if (currentTab === 'orders') {
-                const orders = state.orders || [];
-                const { canDeliverOrder, deliverOrder } = require('./orders.js');
-                const { earn } = require('./economy.js');
-                const { spawnCoin, spawnSpark } = require('./particles.js');
-                const { getCoinUIAnchor } = require('./ui_layout.js');
-                const { getRightIconLayout } = require('./ui_layout.js');
-                
-                const orderH = 120;
-                const gapY = 10;
-                const startX = popup.px + 20;
-                const orderW = popup.w - 40;
-                const startY = tabY + tabH + 15;
-                
-                orders.forEach((order, idx) => {
-                    const orderY = startY + idx * (orderH + gapY);
-                    const canDeliver = canDeliverOrder(order, state.warehouse);
-                    
-                    if (canDeliver) {
-                        const btnX = startX + orderW - 100;
-                        const btnY = orderY + 20;
-                        const btnW = 80;
-                        const btnH = 35;
-                        
-                        if (checkBtn(x, y, btnX, btnY, btnW, btnH)) {
-                            const result = deliverOrder(order, state.warehouse);
-                            if (result.success) {
-                                const anchor = getCoinUIAnchor();
-                                const right = getRightIconLayout();
-                                const warehouseX = right.warehouse.x + right.warehouse.w / 2;
-                                const warehouseY = right.warehouse.y + right.warehouse.h / 2;
-                                
-                                // 金币飞入动画
-                                const coinCount = Math.min(5, Math.floor(result.reward / 10) + 1);
-                                for (let i = 0; i < coinCount; i++) {
-                                    setTimeout(() => {
-                                        spawnCoin(warehouseX, warehouseY, anchor.x, anchor.y, Math.floor(result.reward / coinCount));
-                                    }, i * 50);
-                                }
-                                
-                                setTimeout(() => {
-                                    spawnFloatText(`+¥${result.reward.toFixed(2)}`, screenWidth/2, screenHeight/2, 48, '#FFD700');
-                                    spawnSpark(screenWidth/2, screenHeight/2, '#FFD700', 15);
-                                }, 300);
-                                
-                                setTimeout(() => {
-                                    earn(result.reward, 'deliver_order', { x: warehouseX, y: warehouseY }, true);
-                                    AUDIO.play('coin');
-                                    saveGame();
-                                    checkLevelUp();
-                                }, 800);
-                                
-                                // 移除已交付的订单
-                                state.orders.splice(idx, 1);
-                                showMsg(`✅ 订单交付成功！+¥${result.reward.toFixed(2)}`);
-                                vibrate('heavy');
-                                return;
-                            }
-                        }
-                    }
-                });
-            }
-            
-            // 🟢 [指令9.2] 仓库Tab：一键交付/出售按钮
-            if (currentTab === 'inventory') {
-                const sellBtn = warehouse.sellButton;
-                if (checkBtn(x, y, sellBtn.x, sellBtn.y, sellBtn.w, sellBtn.h)) {
-                    // 优先尝试交付订单
-                    const { canDeliverOrder, deliverOrder } = require('./orders.js');
-                    const orders = state.orders || [];
-                    let delivered = false;
-                    
-                    for (let i = 0; i < orders.length; i++) {
-                        if (canDeliverOrder(orders[i], state.warehouse)) {
-                            const result = deliverOrder(orders[i], state.warehouse);
-                            if (result.success) {
-                                const { earn } = require('./economy.js');
-                                const { spawnCoin, spawnSpark } = require('./particles.js');
-                                const { getCoinUIAnchor } = require('./ui_layout.js');
-                                const { getRightIconLayout } = require('./ui_layout.js');
-                                
-                                const anchor = getCoinUIAnchor();
-                                const right = getRightIconLayout();
-                                const warehouseX = right.warehouse.x + right.warehouse.w / 2;
-                                const warehouseY = right.warehouse.y + right.warehouse.h / 2;
-                                
-                                const coinCount = Math.min(5, Math.floor(result.reward / 10) + 1);
-                                for (let j = 0; j < coinCount; j++) {
-                                    setTimeout(() => {
-                                        spawnCoin(warehouseX, warehouseY, anchor.x, anchor.y, Math.floor(result.reward / coinCount));
-                                    }, j * 50);
-                                }
-                                
-                                setTimeout(() => {
-                                    spawnFloatText(`+¥${result.reward.toFixed(2)}`, screenWidth/2, screenHeight/2, 48, '#FFD700');
-                                    spawnSpark(screenWidth/2, screenHeight/2, '#FFD700', 15);
-                                }, 300);
-                                
-                                setTimeout(() => {
-                                    earn(result.reward, 'deliver_order', { x: warehouseX, y: warehouseY }, true);
-                                    AUDIO.play('coin');
-                                    saveGame();
-                                    checkLevelUp();
-                                }, 800);
-                                
-                                state.orders.splice(i, 1);
-                                showMsg(`✅ 订单交付成功！+¥${result.reward.toFixed(2)}`);
-                                delivered = true;
-                                break;
-                            }
-                        }
-                    }
-                    
-                    // 如果没有可交付的订单，执行普通出售
-                    if (!delivered) {
-                        sellAllProducts();
-                    }
-                    AUDIO.play('coin');
+            // 检查是否点击遮罩（弹窗外部）
+            if (modalInfo && modalInfo.rect) {
+                const { x: modalX, y: modalY, w: modalW, h: modalH } = modalInfo.rect;
+                if (x < modalX || x > modalX + modalW || y < modalY || y > modalY + modalH) {
+                    modalManager.pop();
+                    AUDIO.play('btn');
                     return;
                 }
             }
             
-            // 🟢 [修复] 点击外部区域或关闭按钮关闭弹窗
-            const closeRect = popup.closeRect;
-            if (checkBtn(x, y, closeRect.x, closeRect.y, closeRect.w, closeRect.h) || 
-                (x < popup.px || x > popup.px + popup.w || y < popup.py || y > popup.py + popup.h)) {
-                modalManager.pop();
-                AUDIO.play('btn');
-                return;
+            if (!modalInfo) return false;
+            
+            // Tab切换（使用Modal组件返回的tabRects）
+            const currentTab = modal.payload?.tab || state.warehouseTab || 'inventory';
+            const tabRects = state._warehouseTabRects || [];
+            if (tabRects.length > 0) {
+                for (let i = 0; i < tabRects.length; i++) {
+                    const tabRect = tabRects[i];
+                    const rect = tabRect.rect || tabRect;
+                    if (x >= rect.x && x <= rect.x + rect.w && 
+                        y >= rect.y && y <= rect.y + rect.h) {
+                        const tabValue = tabRect.tab?.value || (i === 0 ? 'inventory' : 'orders');
+                        state.warehouseTab = tabValue;
+                        if (modal.payload) modal.payload.tab = tabValue;
+                        AUDIO.play('btn');
+                        return true;
+                    }
+                }
             }
+            
+            // 🟢 [指令9.2] 订单Tab：交付按钮
+            if (currentTab === 'orders') {
+                const orderButtons = state._warehouseOrderButtons || [];
+                for (const btnInfo of orderButtons) {
+                    const { rect, order, orderIndex, canDeliver } = btnInfo;
+                    if (canDeliver && checkBtn(x, y, rect.x, rect.y, rect.w, rect.h)) {
+                        const { deliverOrder } = require('./orders.js');
+                        const { earn } = require('./economy.js');
+                        const { spawnCoin, spawnSpark } = require('./particles.js');
+                        const { getCoinUIAnchor } = require('./ui_layout.js');
+                        const { getRightIconLayout } = require('./ui_layout.js');
+                        const { screenWidth, screenHeight } = require('./env.js');
+                        const { spawnFloatText } = require('./particles.js');
+                        const { showMsg } = require('./model.js');
+                        const { saveGame, checkLevelUp } = require('./logic.js');
+                        const { vibrate } = require('./utils.js');
+                        
+                        const result = deliverOrder(order, state.warehouse);
+                        if (result.success) {
+                            const anchor = getCoinUIAnchor();
+                            const right = getRightIconLayout();
+                            const warehouseX = right.warehouse.x + right.warehouse.w / 2;
+                            const warehouseY = right.warehouse.y + right.warehouse.h / 2;
+                            
+                            // 金币飞入动画
+                            const coinCount = Math.min(5, Math.floor(result.reward / 10) + 1);
+                            for (let i = 0; i < coinCount; i++) {
+                                setTimeout(() => {
+                                    spawnCoin(warehouseX, warehouseY, anchor.x, anchor.y, Math.floor(result.reward / coinCount));
+                                }, i * 50);
+                            }
+                            
+                            setTimeout(() => {
+                                spawnFloatText(`+¥${result.reward.toFixed(2)}`, screenWidth/2, screenHeight/2, 48, '#FFD700');
+                                spawnSpark(screenWidth/2, screenHeight/2, '#FFD700', 15);
+                            }, 300);
+                            
+                            setTimeout(() => {
+                                earn(result.reward, 'deliver_order', { x: warehouseX, y: warehouseY }, true);
+                                AUDIO.play('coin');
+                                saveGame();
+                                checkLevelUp();
+                            }, 800);
+                            
+                            // 移除已交付的订单
+                            state.orders.splice(orderIndex, 1);
+                            showMsg(`✅ 订单交付成功！+¥${result.reward.toFixed(2)}`);
+                            vibrate('heavy');
+                            return true;
+                        }
+                    }
+                }
+            }
+            
+            // 🟢 [指令9.2] 仓库Tab：一键交付/出售按钮
+            if (currentTab === 'inventory') {
+                // 使用新的仓库弹窗系统
+                if (state._warehouseButtonRect) {
+                    const btn = state._warehouseButtonRect;
+                    if (x >= btn.x && x <= btn.x + btn.w && y >= btn.y && y <= btn.y + btn.h) {
+                        // 优先尝试交付订单
+                        const { canDeliverOrder, deliverOrder } = require('./orders.js');
+                        const orders = state.orders || [];
+                        let delivered = false;
+                        
+                        for (let i = 0; i < orders.length; i++) {
+                            if (canDeliverOrder(orders[i], state.warehouse)) {
+                                const result = deliverOrder(orders[i], state.warehouse);
+                                if (result.success) {
+                                    const { earn } = require('./economy.js');
+                                    const { spawnCoin, spawnSpark } = require('./particles.js');
+                                    const { getCoinUIAnchor } = require('./ui_layout.js');
+                                    const { getRightIconLayout } = require('./ui_layout.js');
+                                    
+                                    const anchor = getCoinUIAnchor();
+                                    const right = getRightIconLayout();
+                                    const warehouseX = right.warehouse.x + right.warehouse.w / 2;
+                                    const warehouseY = right.warehouse.y + right.warehouse.h / 2;
+                                    
+                                    const coinCount = Math.min(5, Math.floor(result.reward / 10) + 1);
+                                    for (let j = 0; j < coinCount; j++) {
+                                        setTimeout(() => {
+                                            spawnCoin(warehouseX, warehouseY, anchor.x, anchor.y, Math.floor(result.reward / coinCount));
+                                        }, j * 50);
+                                    }
+                                    
+                                    setTimeout(() => {
+                                        spawnFloatText(`+¥${result.reward.toFixed(2)}`, screenWidth/2, screenHeight/2, 48, '#FFD700');
+                                        spawnSpark(screenWidth/2, screenHeight/2, '#FFD700', 15);
+                                    }, 300);
+                                    
+                                    setTimeout(() => {
+                                        earn(result.reward, 'deliver_order', { x: warehouseX, y: warehouseY }, true);
+                                        AUDIO.play('coin');
+                                        saveGame();
+                                        checkLevelUp();
+                                    }, 800);
+                                    
+                                    state.orders.splice(i, 1);
+                                    showMsg(`✅ 订单交付成功！+¥${result.reward.toFixed(2)}`);
+                                    delivered = true;
+                                    break;
+                                }
+                            }
+                        }
+                        
+                        // 如果没有可交付的订单，执行普通出售
+                        if (!delivered) {
+                            sellAllProducts();
+                        }
+                        AUDIO.play('coin');
+                        return true;
+                    }
+                }
+            }
+            
             return;
         }
         
@@ -843,77 +846,7 @@ function handleTouchStart(e) {
             return;
         }
         
-        // 🟢 [批次17] 关卡码功能已隐藏 - 点击处理已禁用
-        // if (paused.shareCodeButton && checkBtn(x, y, paused.shareCodeButton.x, paused.shareCodeButton.y, paused.shareCodeButton.w, paused.shareCodeButton.h)) {
-        //     // 复制关卡码功能已禁用
-        //     return;
-        // }
-        
-        // if (paused.pasteCodeButton && checkBtn(x, y, paused.pasteCodeButton.x, paused.pasteCodeButton.y, paused.pasteCodeButton.w, paused.pasteCodeButton.h)) {
-        //     // 粘贴关卡码功能已禁用
-        //     return;
-        // }
-        
-        // 🟢 [批次18] 研究面板按钮
-        const researchBtn = { x: paused.pasteCodeButton.x, y: paused.pasteCodeButton.y + 55, w: paused.pasteCodeButton.w, h: 42 };
-        if (checkBtn(x, y, researchBtn.x, researchBtn.y, researchBtn.w, researchBtn.h)) {
-            state.showResearch = !state.showResearch;
-            AUDIO.play('btn');
-            return;
-        }
-        
-        // 🟢 [批次18] 研究面板内交互
-        if (state.showResearch) {
-            const { getPopupLayout } = require('./ui_layout.js');
-            const popup = getPopupLayout('research');
-            // 关闭按钮：与 drawPopupPanel 中的绘制位置保持一致
-            const closeSize = 34;
-            const closeX = popup.px + popup.w - closeSize - 10;
-            const closeY = popup.py + 10;
-            const closeBtn = { x: closeX - 12, y: closeY - 12, w: closeSize + 24, h: closeSize + 24 };
-            if (checkBtn(x, y, closeBtn.x, closeBtn.y, closeBtn.w, closeBtn.h)) {
-                state.showResearch = false;
-                AUDIO.play('btn');
-                return;
-            }
-            
-            // 点击遮罩关闭
-            if (x < popup.px || x > popup.px + popup.w || y < popup.py || y > popup.py + popup.h) {
-                state.showResearch = false;
-                AUDIO.play('btn');
-                return;
-            }
-            
-            // 升级按钮点击
-            const upgrades = [
-                { id: 'startMoney', y: popup.py + 100 },
-                { id: 'duckweedCap', y: popup.py + 150 },
-                { id: 'overflowFine', y: popup.py + 200 },
-                { id: 'barnCapacity', y: popup.py + 250 },
-                { id: 'sellPremium', y: popup.py + 300 },
-                { id: 'shopRefresh', y: popup.py + 350 }
-            ];
-            
-            upgrades.forEach(upgrade => {
-                const btnX = popup.px + popup.w - 120;
-                const btnY = upgrade.y - 10;
-                const btnW = 100;
-                const btnH = 35;
-                if (checkBtn(x, y, btnX, btnY, btnW, btnH)) {
-                    const { buyResearchUpgrade } = require('./logic.js');
-                    buyResearchUpgrade(upgrade.id);
-                    AUDIO.play('btn');
-                    return;
-                }
-            });
-        }
-        
-        // 🟢 [批次17] 处理粘贴输入框
-        if (state.showPasteCode) {
-            // 🟢 [批次17] 关卡码功能已隐藏 - 粘贴输入框处理已禁用
-            // 确定按钮、取消按钮、输入框点击处理已禁用
-            return;
-        }
+        // 🟢 [已删除] 关卡码和研究面板功能已移除
         
         return; 
     }
@@ -1191,18 +1124,12 @@ function handleTouchStart(e) {
                 return;
             }
             
-            // 领取按钮
-            if (state.quests && state.quests.daily) {
-                let y = popup.py + 60;
-                state.quests.daily.forEach((quest, idx) => {
-                    const progress = state.quests.progress[quest.id] || 0;
-                    const completed = progress >= quest.target;
-                    const claimed = state.quests.claimed[quest.id] || false;
-                    if (completed && !claimed) {
-                        const claimBtn = { x: popup.px + popup.w - 100, y: y + 40, w: 70, h: 28 };
-                        if (checkBtn(x, y, claimBtn.x, claimBtn.y, claimBtn.w, claimBtn.h)) {
-                            const { buyResearchUpgrade } = require('./logic.js');
-                            // 领取奖励（研究点）
+            // 🟢 领取按钮（使用新的按钮区域）
+            if (state._questButtons && state._questButtons.length > 0) {
+                for (const btn of state._questButtons) {
+                    if (checkBtn(x, y, btn.rect.x, btn.rect.y, btn.rect.w, btn.rect.h)) {
+                        const quest = state.quests.daily.find(q => q.id === btn.questId);
+                        if (quest) {
                             const reward = quest.reward || 1;
                             if (!state.meta) state.meta = { researchPoints: 0, upgrades: {} };
                             state.meta.researchPoints = (state.meta.researchPoints || 0) + reward;
@@ -1210,11 +1137,10 @@ function handleTouchStart(e) {
                             showMsg(`✅ 领取奖励: +${reward} 研究点`);
                             saveGame();
                             AUDIO.play('coin');
-                            return;
                         }
+                        return;
                     }
-                    y += 80;
-                });
+                }
             }
         }
         
@@ -1636,8 +1562,24 @@ function handleTouchStart(e) {
             const totalPages = Math.max(1, Math.ceil(availableTypes.length / perPage));
             state.duckTypePage = Math.max(0, Math.min(totalPages - 1, state.duckTypePage));
 
-            // 点击分页按钮
-            if (totalPages > 1) {
+            // 🟢 点击分页按钮（使用新的按钮区域）
+            if (state._duckTypePageButtons && state._duckTypePageButtons.length > 0) {
+                for (const btn of state._duckTypePageButtons) {
+                    if (checkBtn(x, y, btn.rect.x, btn.rect.y, btn.rect.w, btn.rect.h)) {
+                        if (btn.type === 'prev' && state.duckTypePage > 0) {
+                            state.duckTypePage--;
+                            AUDIO.play('btn');
+                        } else if (btn.type === 'next' && state.duckTypePage < totalPages - 1) {
+                            state.duckTypePage++;
+                            AUDIO.play('btn');
+                        }
+                        return;
+                    }
+                }
+            }
+            
+            // 🟢 兼容旧的分页按钮（如果新按钮不存在）
+            if (totalPages > 1 && (!state._duckTypePageButtons || state._duckTypePageButtons.length === 0)) {
                 if (state.duckTypePage > 0 && checkBtn(x, y, layout.prevButton.x, layout.prevButton.y, layout.prevButton.w, layout.prevButton.h)) {
                     state.duckTypePage--;
                     AUDIO.play('btn');
@@ -1745,10 +1687,23 @@ function handleTouchStart(e) {
         
         // 🟢 [主页布局v2] 右侧按钮逻辑已在上方处理（不再使用旧的 仓库/档案/背包 入口）
 
-        // C3：底部交互：复合条（阳光可拖动）+ 两按钮（buyBtn / barnBtn）
+        // 🛑 [修复阳光调节条点击] 使用新的布局信息
+        if (state._sunSliderLayout) {
+            const layout = state._sunSliderLayout;
+            // 检查点击是否在阳光调节条区域内（包括上下扩展的点击区域）
+            if (y >= layout.rowY - 15 && y <= layout.rowY + 15 && 
+                x >= layout.trackX - 5 && x <= layout.trackX + layout.trackW + 5) {
+                state.isSlidingSun = true;
+                const percent = (x - layout.trackX) / Math.max(1, layout.trackW);
+                state.sunlight = Math.max(0, Math.min(100, percent * 100));
+                return;
+            }
+        }
+        
+        // C3：底部交互：复合条（旧版兼容，如果新布局不存在则使用旧逻辑）
         const bottom = getBottomControlsLayout();
         const bar = bottom.combinedBar;
-        if (bar && y >= bar.y - 10 && y <= bar.y + bar.h + 10 && x >= bar.x && x <= bar.splitX) {
+        if (bar && !state._sunSliderLayout && y >= bar.y - 10 && y <= bar.y + bar.h + 10 && x >= bar.x && x <= bar.splitX) {
             // 阳光拖动（按下即更新，支持拖动）
             state.isSlidingSun = true;
             const leftW = bar.splitX - bar.x;
@@ -1993,6 +1948,25 @@ function handleTouchStart(e) {
 function handleTouchMove(e) {
     let x = e.touches[0].clientX, y = e.touches[0].clientY;
     
+    // 🟢 处理鸭棚弹窗滚动
+    const modalManager = require('./ui/modal_manager.js');
+    const modal = modalManager.isOpen() ? modalManager.top() : null;
+    if (modal && modal.type === 'barn' && state._barnModalHit && state._barnModalHit.scrollableArea) {
+        if (!state.lastY) state.lastY = y;
+        const delta = y - state.lastY;
+        const scrollArea = state._barnModalHit.scrollableArea;
+        
+        // 检查是否在可滚动区域内
+        if (y >= scrollArea.y && y <= scrollArea.y + scrollArea.h) {
+            state._barnScrollY = (state._barnScrollY || 0) + delta;
+            const maxScroll = Math.max(0, scrollArea.contentH - scrollArea.h);
+            if (state._barnScrollY > 0) state._barnScrollY = 0;
+            if (state._barnScrollY < -maxScroll) state._barnScrollY = -maxScroll;
+        }
+        state.lastY = y;
+        return;
+    }
+    
     if (state.scene === 'start' && state.showRank) { 
         if (!state.lastY) state.lastY = y; 
         let delta = y - state.lastY; 
@@ -2031,14 +2005,22 @@ function handleTouchMove(e) {
     }
     
     if(state.isSlidingSun) {
-        const bottom = getBottomControlsLayout();
-        const bar = bottom.combinedBar;
-        if (bar) {
-            const leftW = bar.splitX - bar.x;
-            const trackX = bar.x + Math.max(90, Math.floor(leftW * 0.45));
-            const trackW = Math.max(40, Math.floor(leftW - (trackX - bar.x) - 10));
-            const percent = (x - trackX) / Math.max(20, trackW);
+        // 🛑 [修复阳光调节条拖动] 使用新的布局信息
+        if (state._sunSliderLayout) {
+            const layout = state._sunSliderLayout;
+            const percent = (x - layout.trackX) / Math.max(1, layout.trackW);
             state.sunlight = Math.max(0, Math.min(100, percent * 100));
+        } else {
+            // 旧版兼容
+            const bottom = getBottomControlsLayout();
+            const bar = bottom.combinedBar;
+            if (bar) {
+                const leftW = bar.splitX - bar.x;
+                const trackX = bar.x + Math.max(90, Math.floor(leftW * 0.45));
+                const trackW = Math.max(40, Math.floor(leftW - (trackX - bar.x) - 10));
+                const percent = (x - trackX) / Math.max(20, trackW);
+                state.sunlight = Math.max(0, Math.min(100, percent * 100));
+            }
         }
         return;
     }

@@ -42,43 +42,17 @@ const REJUVENATE_GROWTH = 40;
 // 🟢 [解锁用途提示] 鸭子解锁时的用途说明字典
 const DUCK_UNLOCK_TIPS = {
   normal: "基准鸭：各项均衡，适合打底。",
-  cleaner: "清洁鸭：更擅长吃浮萍，减轻污染压力。",
-  stabilizer: "稳控鸭：低维护、低风险，适合稳定运营。",
+  cleaner: "磁铁鸭：不仅吃得快，还能把远处的浮萍吸过来！",
+  golden: "黄金鸭：高收益，产出的金蛋更值钱。",
+  diet: "节食鸭：维护成本极低，没浮萍吃也能下单。",
+  cold_resistant: "耐寒鸭：寒冷环境的刚需选择。",
   night: "夜行鸭：夜晚更稳定，适合夜间关卡。",
-  splitter: "分流鸭：对策同类惩罚，鼓励混搭阵容。",
-  dispatcher: "调度鸭：管理密度与节奏，让局面更可控。",
-  nightguard: "夜盾鸭：夜晚稳健对策位。",
-  frostshell: "冰甲鸭：寒冷关卡强对策位。",
-  buffer: "缓冲鸭：止损与缓冲压力（不是赚钱用）。",
-  converter: "转化鸭：牺牲效率换稳定，适合稳健流。",
-  hybridist: "混合鸭：夜/寒都能用，但不极端。",
-
-  harmonizer: "协调鸭：提升混搭收益，降低组合成本。",
-  valver: "阀门鸭：抑制波动，让收益更稳定。",
-  shepherd: "夜寒牧鸭：环境整合位，适合组合关。",
-  suppressor: "抑制鸭：止损工具位，避免崩盘加速。",
-  inheritor: "继承鸭：强调长线积累，适合慢节奏运营。",
-  calibrator: "校准鸭：稳定曲线，不靠极端取胜。",
-  overloader: "过载鸭：高收益高代价（诱饵位）。",
-  foundation: "底座鸭：阵容地基，极低维护。",
-
-  breaker: "熔断鸭：防系统失控（救命位）。",
-  sacrificer: "献祭鸭：短期痛苦换长期稳定。",
-  liquidator: "清算鸭：残局处理，救急但不便宜。",
-  mirror: "镜像鸭：对冲极端构筑，均衡稳。",
-  risker: "风险鸭：高风险高收益，适合豪赌。",
-  cooler: "冷却鸭：拉平节奏，避免滚雪球。",
-  observer: "观测鸭：给你看懂局势的时间。",
-  finisher: "终局鸭：冲线用，别当常规鸭。",
-
-  oracle: "先知鸭：事件预期与准备。",
-  auditor: "审计鸭：结算压力更可控。",
-  broker: "中介鸭：市场对冲，收益更稳。",
-  delayer: "延迟鸭：拉长失败窗口，争取操作时间。",
-  amplifier: "放大鸭：高手加速器（高代价）。",
-  hedger: "对冲鸭：保险位，稳健流核心。",
-  arbiter: "裁决鸭：极端平衡的理性闸门。",
-  registrar: "书记鸭：系统整理位，复杂局更清晰。"
+  lantern: "灯笼鸭：照亮周围，那是夜班鸭子的守护神。",
+  alchemist: "炼金鸭：可以直接把浮萍转化成金币，省去了捡蛋的麻烦。",
+  medic: "医生鸭：有它在，再也不怕鸭子生病了。",
+  elder: "长老鸭：光环效果，减少附近鸭子的饥饿成本和波动。",
+  gambler: "赌徒鸭：高风险高收益，收益波动极大。",
+  breeder: "繁殖鸭：成长极快，适合快速扩张。"
 };
 
 function toastDuckUnlocked(duckId, duckName) {
@@ -180,6 +154,23 @@ function getDuckPrice(duckType, duckConfig = null) {
     let basePrice = Number(config.price);
     if (!Number.isFinite(basePrice) || basePrice <= 0) {
         basePrice = Number(CONF.DUCK_COST || 5);
+    }
+    
+    // 🟢 [价格递增] 同类鸭子购买价格递增（normal 豁免）
+    if (duckType !== 'normal' && state && state.ducks) {
+        // 统计已拥有的同类型鸭子数量（包括在场和鸭棚的）
+        let ownedCount = 0;
+        state.ducks.forEach(d => {
+            if (d && d.duckType === duckType) {
+                ownedCount++;
+            }
+        });
+        
+        // 每多拥有一只同类鸭子，价格上涨 30%
+        if (ownedCount > 0) {
+            const inflationRate = 1.3; // 30% 递增
+            basePrice = basePrice * Math.pow(inflationRate, ownedCount);
+        }
     }
     
     // 🟢 [市场波动] 根据关卡的市场波动调整价格
@@ -375,6 +366,34 @@ function getMaxActiveDucks() {
     return Number(state.maxActiveDucks || CONF.MAX_FIELD_DUCKS || 10) || 10;
 }
 
+/**
+ * 🟢 [鸭棚容量限制] 计算鸭棚容量（床位）
+ * 基础容量10，每升级+5
+ * @returns {number} 鸭棚容量
+ */
+function getBarnCapacity() {
+    const baseCapacity = 10;
+    const capacityPerLevel = 5;
+    const barnLevel = Math.max(1, Number(state.barnLevel) || 1);
+    return baseCapacity + (barnLevel - 1) * capacityPerLevel;
+}
+
+/**
+ * 🟢 [鸭棚容量限制] 获取当前鸭棚内的鸭子数量
+ * @returns {number} 鸭棚内鸭子数量
+ */
+function getBarnDuckCount() {
+    if (!state.ducks || state.ducks.length === 0) return 0;
+    let count = 0;
+    for (let i = 0; i < state.ducks.length; i++) {
+        const d = state.ducks[i];
+        if (d && d.onField === false) {
+            count++;
+        }
+    }
+    return count;
+}
+
 // 📺 广告实例
 let videoAdRescue = null;
 let videoAdNight = null;
@@ -382,22 +401,36 @@ let videoAdNight = null;
 // 📺 广告回调句柄
 const rescueAdHandler = (res) => {
     if (res && res.isEnded) {
+        // 🟢 [救援增强] 治愈所有鸭子（无论在场上还是鸭棚）：HP=100, energy=100, isSick=false
+        if (state.ducks && state.ducks.length > 0) {
+            state.ducks.forEach(d => {
+                if (d) {
+                    // 初始化 hp 和 maxHp（向后兼容）
+                    if (d.hp === undefined) d.hp = 100;
+                    if (d.maxHp === undefined) d.maxHp = 100;
+                    // 完全治愈
+                    d.hp = d.maxHp;
+                    d.energy = 100;
+                    d.isSick = false;
+                }
+            });
+        }
+        
         if (state.adContext === 'extinct') {
             spawnPlants(60);
             state.sunlight = 50;
-            // 🟢 [出战限制] 只影响在水面的鸭子
-            state.ducks.forEach(d => { if (d.onField) { d.energy = 100; d.isSick = false; } });
-            showMsg("✅ 生态重建完成 (60株)！");
+            showMsg("✅ 生态重建完成 (60株) + 全员治愈！");
         } else if (state.adContext === 'flood') {
             state.plants = state.plants.filter(() => Math.random() > 0.6); 
             state.overflowPlants = 0;
             state.sunlight = 50;
             // 🟢 [出战限制] 只影响在水面的鸭子
-            state.ducks.forEach(d => { if (d.onField) d.overeatVal = 0; });
+            state.ducks.forEach(d => { if (d && d.onField) d.overeatVal = 0; });
             // 🟢 [鸭棚系统] 所有新获得的鸭子默认在鸭棚
+            const { Duck } = require('./model.js');
             state.ducks.push(new Duck(null, { type: 'normal' })); // 🟢 [修复] 使用 normal 类型
             state.ducks.push(new Duck(null, { type: 'normal' })); // 🟢 [修复] 使用 normal 类型
-            showMsg("✅ 疏通成功 (剩40%) + 🦆x2");
+            showMsg("✅ 疏通成功 (剩40%) + 🦆x2 + 全员治愈！");
         }
         saveGame();
     } else {
@@ -663,12 +696,23 @@ function initLevel() {
     if (state.levelIndex === undefined || state.levelIndex < 0) {
         state.levelIndex = 0;
     }
-    if (state.levelIndex >= LEVELS_FRESH.length) {
+    // 🟢 [修复] 只对静态关卡（前20关）进行限制，允许 levelIndex >= 20 使用动态生成
+    const STATIC_LEVEL_COUNT = 20;
+    if (state.levelIndex < STATIC_LEVEL_COUNT && state.levelIndex >= LEVELS_FRESH.length) {
         state.levelIndex = LEVELS_FRESH.length - 1;
     }
     
-    // 从 LEVELS_FRESH 获取关卡配置
-    const levelConfig = LEVELS_FRESH[state.levelIndex];
+    // 🎭 [AI导演系统] 如果关卡索引 >= 20，使用动态生成
+    let levelConfig;
+    if (state.levelIndex >= STATIC_LEVEL_COUNT) {
+        const { generateProceduralLevel } = require('./levels_config.js');
+        levelConfig = generateProceduralLevel(state.levelIndex, state.playerProfile);
+        console.log(`[AI导演] 生成动态关卡 Lv.${state.levelIndex + 1}，玩家风格: ${state.playerProfile?.style || 'balanced'}`);
+    } else {
+        // 前20关使用静态配置
+        levelConfig = LEVELS_FRESH[state.levelIndex];
+    }
+    
     if (!levelConfig) {
         console.error(`[关卡系统] 关卡索引 ${state.levelIndex} 无效`);
         return;
@@ -905,14 +949,23 @@ function loadSave() {
             if (data.settings) state.settings = data.settings;
             // 🟢 [批次15] 恢复游戏模式和关卡索引
             state.gameMode = data.gameMode || 'campaign';
-            state.levelIndex = data.levelIndex !== undefined ? data.levelIndex : (loadedLevel - 1);
+            // 🟢 [修复重置进度] 优先使用 levelIndex，如果不存在则从 level 计算
+            // 但确保 levelIndex 和 level 保持一致
+            if (data.levelIndex !== undefined && Number.isFinite(data.levelIndex)) {
+                state.levelIndex = data.levelIndex;
+                state.level = state.levelIndex + 1;  // 🟢 修复：确保 level 与 levelIndex 同步
+            } else {
+                // 兼容旧存档：从 level 计算 levelIndex
+                state.levelIndex = Math.max(0, loadedLevel - 1);
+                state.level = loadedLevel;
+            }
             // 🟢 [修复] 恢复鸭子购买价格（兼容旧存档）
             state.duckBuyPrice = data.duckBuyPrice || {};
             // 🟢 [批次18] 恢复研究系统
+            // 🟢 [已删除] 研究系统UI已移除，保留meta字段以兼容旧存档（升级效果仍生效）
             if (data.meta) {
                 state.meta = data.meta;
             } else {
-                // 初始化默认值
                 state.meta = {
                     researchPoints: 0,
                     upgrades: {
@@ -949,6 +1002,59 @@ function loadSave() {
                     claimed: {}
                 };
             }
+            // 🛑 [修复关键bug] 鸭子资产数据必须在 records 判断之外恢复，否则旧存档会丢失鸭子！
+            // 🟢 [鸭子资产持久化] 恢复资产池和上场列表
+            state.ownedDucks = data.ownedDucks || [];
+            state.fieldDuckIds = data.fieldDuckIds || [];
+            state.barnDuckIds = data.barnDuckIds || []; // 🟢 [修复] 恢复鸭棚鸭子列表
+            
+            // 🟢 [修复] 恢复关卡统计数据（包括 startMoney）
+            if (data.levelStats) {
+                state.levelStats = {
+                    startMoney: data.levelStats.startMoney || 0,
+                    startTime: data.levelStats.startTime || 0,
+                    overflowFines: data.levelStats.overflowFines || 0,
+                    sellDuckCount: data.levelStats.sellDuckCount || 0,
+                    usedDuckTypes: data.levelStats.usedDuckTypes || []
+                };
+                console.log(`[loadSave] 恢复 levelStats: startMoney=${state.levelStats.startMoney.toFixed(2)}, startTime=${state.levelStats.startTime}`);
+            }
+            // 🟢 [修复保存进度] 恢复本关收入和支出
+            if (data.runIncome !== undefined) {
+                state.runIncome = Number.isFinite(data.runIncome) ? data.runIncome : 0;
+            }
+            if (data.runExpense !== undefined) {
+                state.runExpense = Number.isFinite(data.runExpense) ? data.runExpense : 0;
+            }
+            console.log(`[loadSave] 恢复进度: money=${state.money.toFixed(2)}, runIncome=${state.runIncome || 0}, runExpense=${state.runExpense || 0}`);
+            console.log(`[loadSave] 恢复鸭子资产: ownedDucks=${state.ownedDucks.length}, fieldDuckIds=${state.fieldDuckIds.length}, barnDuckIds=${state.barnDuckIds.length}`);
+            
+            // 🛑 [修复鸭子丢失] 验证数据完整性：确保所有ID都在资产池中
+            const allDuckIds = [...(state.fieldDuckIds || []), ...(state.barnDuckIds || [])];
+            const missingIds = allDuckIds.filter(id => !state.ownedDucks.find(d => d.id === id));
+            if (missingIds.length > 0) {
+                console.warn(`[loadSave] ⚠️ 发现 ${missingIds.length} 只鸭子的ID在列表中但不在资产池中，尝试修复...`);
+                // 尝试从当前场上的鸭子中恢复（如果有的话）
+                const currentDucks = state.ducks || [];
+                for (const missingId of missingIds) {
+                    const duck = currentDucks.find(d => d && d.id === missingId);
+                    if (duck) {
+                        // 从当前鸭子恢复数据
+                        state.ownedDucks.push({
+                            id: duck.id,
+                            duckType: duck.duckType || 'normal',
+                            type: duck.type || (Math.random() > 0.5 ? 'male' : 'female'),
+                            buyPrice: duck.buyPrice || CONF.DUCK_COST || 5,
+                            growth: duck.growth !== undefined ? duck.growth : 0,
+                            ageStage: duck.ageStage || 'young'
+                        });
+                        console.log(`[loadSave] ✅ 已修复鸭子 ${missingId} 的资产池数据`);
+                    } else {
+                        console.warn(`[loadSave] ❌ 无法修复鸭子 ${missingId}，该鸭子可能已丢失`);
+                    }
+                }
+            }
+            
             // 🟢 [批次24] 恢复关卡评分与本地榜单
             if (data.records) {
                 state.records = data.records || {
@@ -956,30 +1062,6 @@ function loadSave() {
                     byLevel: {},
                     topRuns: []
                 };
-                
-                // 🟢 [鸭子资产持久化] 恢复资产池和上场列表
-                state.ownedDucks = data.ownedDucks || [];
-                state.fieldDuckIds = data.fieldDuckIds || [];
-                state.barnDuckIds = data.barnDuckIds || []; // 🟢 [修复] 恢复鸭棚鸭子列表
-                // 🟢 [修复] 恢复关卡统计数据（包括 startMoney）
-                if (data.levelStats) {
-                    state.levelStats = {
-                        startMoney: data.levelStats.startMoney || 0,
-                        startTime: data.levelStats.startTime || 0,
-                        overflowFines: data.levelStats.overflowFines || 0,
-                        sellDuckCount: data.levelStats.sellDuckCount || 0,
-                        usedDuckTypes: data.levelStats.usedDuckTypes || []
-                    };
-                    console.log(`[loadSave] 恢复 levelStats: startMoney=${state.levelStats.startMoney.toFixed(2)}, startTime=${state.levelStats.startTime}`);
-                }
-                // 🟢 [修复保存进度] 恢复本关收入和支出
-                if (data.runIncome !== undefined) {
-                    state.runIncome = Number.isFinite(data.runIncome) ? data.runIncome : 0;
-                }
-                if (data.runExpense !== undefined) {
-                    state.runExpense = Number.isFinite(data.runExpense) ? data.runExpense : 0;
-                }
-                console.log(`[loadSave] 恢复进度: money=${state.money.toFixed(2)}, runIncome=${state.runIncome || 0}, runExpense=${state.runExpense || 0}`);
                 // 检查周切换
                 const currentWeeklyKey = getWeeklyKey();
                 if (state.records.weeklyKey !== currentWeeklyKey) {
@@ -1075,47 +1157,103 @@ function loadSave() {
             if (data.plantCount && state.plants.length === 0) spawnPlants(Math.min(50, data.plantCount));
             else if (state.plants.length === 0) spawnPlants(30);
             
-            // 🟢 [修复] 确保加载存档后也有初始鸭子（如果存档中没有鸭子数据）
-            if (!state.ducks || state.ducks.length === 0) {
-                const { Duck } = require('./model.js');
-                // 🟢 [修复] 如果资产池中有鸭子，优先从资产池恢复
-                if (state.ownedDucks && state.ownedDucks.length > 0) {
-                    const maxField = CONF.MAX_FIELD_DUCKS || 10;
-                    let restoredCount = 0;
-                    // 恢复上场鸭子
-                    if (state.fieldDuckIds && state.fieldDuckIds.length > 0) {
-                        for (let duckId of state.fieldDuckIds) {
-                            if (restoredCount >= maxField) break;
-                            const duckData = state.ownedDucks.find(d => d.id === duckId);
-                            if (duckData) {
-                                const d = new Duck(null, { type: duckData.duckType || 'normal' });
-                                d.id = duckData.id;
-                                d.onField = true;
-                                d.buyPrice = duckData.buyPrice || CONF.DUCK_COST || 5;
-                                d.growth = duckData.growth || 0;
-                                d.ageStage = duckData.ageStage || 'young';
-                                if (!state.ducks) state.ducks = [];
-                                state.ducks.push(d);
-                                restoredCount++;
-                            }
+            // 🛑 [修复鸭子丢失] 无论 state.ducks 是否为空，都要从资产池恢复所有鸭子
+            // 这样可以确保即使 state.ducks 已经有数据，也能正确恢复所有资产池中的鸭子
+            const { Duck } = require('./model.js');
+            if (!state.ducks) state.ducks = [];
+            
+            // 🛑 [修复] 如果资产池中有鸭子，优先从资产池恢复
+            if (state.ownedDucks && state.ownedDucks.length > 0) {
+                const maxField = CONF.MAX_FIELD_DUCKS || 10;
+                let restoredCount = 0;
+                
+                // 🛑 [修复] 先恢复上场鸭子（fieldDuckIds）
+                if (state.fieldDuckIds && state.fieldDuckIds.length > 0) {
+                    for (let duckId of state.fieldDuckIds) {
+                        if (restoredCount >= maxField) break;
+                        // 检查是否已经恢复过（避免重复）
+                        const existingDuck = state.ducks.find(d => d && d.id === duckId);
+                        if (existingDuck) {
+                            // 如果已存在，确保属性正确
+                            existingDuck.onField = true;
+                            restoredCount++;
+                            continue;
+                        }
+                        const duckData = state.ownedDucks.find(d => d.id === duckId);
+                        if (duckData) {
+                            // 🛑 [修复性别恢复] 恢复时同时传入品种和性别
+                            const d = new Duck(duckData.type || null, { type: duckData.duckType || 'normal' }); // specialType=性别, duckTypeConfig.type=品种
+                            d.id = duckData.id;
+                            d.onField = true;
+                            d.buyPrice = duckData.buyPrice || CONF.DUCK_COST || 5;
+                            d.growth = duckData.growth !== undefined ? duckData.growth : 0;
+                            d.ageStage = duckData.ageStage || 'young';
+                            state.ducks.push(d);
+                            restoredCount++;
+                            console.log(`[loadSave] ✅ 恢复上场鸭子: id=${duckId}, type=${duckData.duckType}, gender=${duckData.type}`);
+                        } else {
+                            console.warn(`[loadSave] ⚠️ 上场鸭子ID ${duckId} 不在资产池中`);
                         }
                     }
-                    // 🟢 [修复] 恢复鸭棚中的鸭子
-                    if (state.barnDuckIds && state.barnDuckIds.length > 0) {
-                        for (let duckId of state.barnDuckIds) {
-                            const duckData = state.ownedDucks.find(d => d.id === duckId);
-                            if (duckData) {
-                                const d = new Duck(null, { type: duckData.duckType || 'normal' });
-                                d.id = duckData.id;
-                                d.onField = false; // 🟢 鸭棚中的鸭子
-                                d.buyPrice = duckData.buyPrice || CONF.DUCK_COST || 5;
-                                d.growth = duckData.growth || 0;
-                                d.ageStage = duckData.ageStage || 'young';
-                                if (!state.ducks) state.ducks = [];
-                                state.ducks.push(d);
-                            }
+                }
+                
+                // 🛑 [修复] 恢复鸭棚中的鸭子（barnDuckIds）
+                if (state.barnDuckIds && state.barnDuckIds.length > 0) {
+                    for (let duckId of state.barnDuckIds) {
+                        // 检查是否已经恢复过（避免重复）
+                        const existingDuck = state.ducks.find(d => d && d.id === duckId);
+                        if (existingDuck) {
+                            // 如果已存在，确保属性正确
+                            existingDuck.onField = false;
+                            continue;
+                        }
+                        const duckData = state.ownedDucks.find(d => d.id === duckId);
+                        if (duckData) {
+                            // 🛑 [修复性别恢复] 恢复时同时传入品种和性别
+                            const d = new Duck(duckData.type || null, { type: duckData.duckType || 'normal' }); // specialType=性别, duckTypeConfig.type=品种
+                            d.id = duckData.id;
+                            d.onField = false; // 🟢 鸭棚中的鸭子
+                            d.buyPrice = duckData.buyPrice || CONF.DUCK_COST || 5;
+                            d.growth = duckData.growth !== undefined ? duckData.growth : 0;
+                            d.ageStage = duckData.ageStage || 'young';
+                            state.ducks.push(d);
+                            console.log(`[loadSave] ✅ 恢复鸭棚鸭子: id=${duckId}, type=${duckData.duckType}, gender=${duckData.type}`);
+                        } else {
+                            console.warn(`[loadSave] ⚠️ 鸭棚鸭子ID ${duckId} 不在资产池中`);
                         }
                     }
+                }
+                
+                // 🛑 [修复] 恢复所有其他在资产池中但不在 fieldDuckIds 或 barnDuckIds 中的鸭子（可能的数据不一致情况）
+                const allListedIds = new Set([...(state.fieldDuckIds || []), ...(state.barnDuckIds || [])]);
+                for (const duckData of state.ownedDucks) {
+                    if (!allListedIds.has(duckData.id)) {
+                        // 这个鸭子在资产池中，但不在任何列表中，可能是数据不一致
+                        // 默认放到鸭棚中
+                        const existingDuck = state.ducks.find(d => d && d.id === duckData.id);
+                        if (!existingDuck) {
+                            const d = new Duck(duckData.type || null, { type: duckData.duckType || 'normal' });
+                            d.id = duckData.id;
+                            d.onField = false; // 默认放到鸭棚
+                            d.buyPrice = duckData.buyPrice || CONF.DUCK_COST || 5;
+                            d.growth = duckData.growth !== undefined ? duckData.growth : 0;
+                            d.ageStage = duckData.ageStage || 'young';
+                            state.ducks.push(d);
+                            // 同步到 barnDuckIds
+                            if (!state.barnDuckIds) state.barnDuckIds = [];
+                            if (!state.barnDuckIds.includes(duckData.id)) {
+                                state.barnDuckIds.push(duckData.id);
+                            }
+                            console.log(`[loadSave] ✅ 恢复遗漏的鸭子（默认放鸭棚）: id=${duckData.id}, type=${duckData.duckType}, gender=${duckData.type}`);
+                        }
+                    }
+                }
+                
+                console.log(`[loadSave] ✅ 恢复完成: 总鸭子数=${state.ducks.length}, ownedDucks=${state.ownedDucks.length}, fieldDuckIds=${state.fieldDuckIds.length}, barnDuckIds=${state.barnDuckIds.length}`);
+                
+                // ✅ 只在第一次游戏（没有存档数据）且恢复的鸭子不足时，才补充基础鸭
+                // 后续关卡不再自动送鸭子，玩家需要自己购买或继承上一关的鸭子
+                if (state.ducks.length === 0 && (!state.levelIndex || state.levelIndex === 0)) {
                     // ✅ 只在第一次游戏（没有存档数据）且恢复的鸭子不足时，才补充基础鸭
                     // 后续关卡不再自动送鸭子，玩家需要自己购买或继承上一关的鸭子
                     if (restoredCount === 0 && (!state.levelIndex || state.levelIndex === 0)) {
@@ -1234,6 +1372,61 @@ function saveGame() {
         return;
     }
     
+    // 🛑 [修复鸭子丢失] 在保存前，先同步所有当前场上的鸭子到资产池，确保不会丢失任何鸭子
+    if (!state.ownedDucks) state.ownedDucks = [];
+    if (!state.fieldDuckIds) state.fieldDuckIds = [];
+    if (!state.barnDuckIds) state.barnDuckIds = [];
+    
+    const currentDucks = state.ducks || [];
+    for (let i = 0; i < currentDucks.length; i++) {
+        const duck = currentDucks[i];
+        if (duck && duck.id) {
+            // 如果鸭子不在资产池中，添加到资产池
+            const existingDuck = state.ownedDucks.find(d => d.id === duck.id);
+            if (!existingDuck) {
+                // 🛑 [修复性别保存] 分别保存品种（duckType）和性别（type）
+                state.ownedDucks.push({
+                    id: duck.id,
+                    duckType: duck.duckType || 'normal', // 品种（normal, cleaner, golden等）
+                    type: duck.type || (Math.random() > 0.5 ? 'male' : 'female'), // 性别（male, female, goose）
+                    buyPrice: duck.buyPrice || CONF.DUCK_COST || 5,
+                    growth: duck.growth !== undefined ? duck.growth : 0,
+                    ageStage: duck.ageStage || 'young'
+                });
+            } else {
+                // 🛑 [修复性别更新] 如果已存在，更新性别和品种（防止数据不一致）
+                existingDuck.duckType = duck.duckType || existingDuck.duckType || 'normal';
+                existingDuck.type = duck.type || existingDuck.type || (Math.random() > 0.5 ? 'male' : 'female');
+                existingDuck.buyPrice = duck.buyPrice || existingDuck.buyPrice || CONF.DUCK_COST || 5;
+                existingDuck.growth = duck.growth !== undefined ? duck.growth : (existingDuck.growth !== undefined ? existingDuck.growth : 0);
+                existingDuck.ageStage = duck.ageStage || existingDuck.ageStage || 'young';
+            }
+            // 🟢 [修复] 根据鸭子的位置，分别添加到上场列表或鸭棚列表
+            if (duck.onField) {
+                // 鸭子在场上：添加上场列表
+                if (!state.fieldDuckIds.includes(duck.id)) {
+                    state.fieldDuckIds.push(duck.id);
+                }
+                // 如果之前在鸭棚列表中，移除它
+                const barnIndex = state.barnDuckIds.indexOf(duck.id);
+                if (barnIndex >= 0) {
+                    state.barnDuckIds.splice(barnIndex, 1);
+                }
+            } else {
+                // 鸭子在鸭棚：添加鸭棚列表
+                if (!state.barnDuckIds.includes(duck.id)) {
+                    state.barnDuckIds.push(duck.id);
+                }
+                // 如果之前在上场列表中，移除它
+                const fieldIndex = state.fieldDuckIds.indexOf(duck.id);
+                if (fieldIndex >= 0) {
+                    state.fieldDuckIds.splice(fieldIndex, 1);
+                }
+            }
+        }
+    }
+    console.log(`[saveGame] 同步鸭子到资产池: 当前鸭子=${currentDucks.length}, ownedDucks=${state.ownedDucks.length}, fieldDuckIds=${state.fieldDuckIds.length}, barnDuckIds=${state.barnDuckIds.length}`);
+    
     state.maxMoney = Math.max(state.maxMoney, state.money);
     let now = Date.now();
     // 🛑 [修复登录状态] 只有在登录完成时才上传分数，避免在登录未完成时触发错误
@@ -1269,7 +1462,7 @@ function saveGame() {
         levelIndex: state.levelIndex || 0,
         // 🟢 [修复] 鸭子购买价格（兼容旧存档）
         duckBuyPrice: state.duckBuyPrice || {},
-        // 🟢 [批次18] 研究系统
+        // 🟢 [已删除] 研究系统UI已移除，保留meta字段以兼容旧存档（升级效果仍生效）
         meta: state.meta || {
             researchPoints: 0,
             upgrades: {
@@ -1451,16 +1644,77 @@ function applyLevelConfig(levelConfig) {
             water: 'normal',
             intensity: 1.0,
             wind: false,  // 🟢 [风系统] 添加风属性
-            seasonalWeather: null  // 🟢 [天气视觉效果] 季节天气（用于视觉效果）
+            pondBackground: null,    // 🟢 [背景系统] 鱼塘背景（独立配置）
+            weatherOverlay: null     // 🟢 [天气系统] 天气覆盖层（独立配置）
         };
     }
     
     // 从关卡配置和环境状态构建 env
     state.env.timeOfDay = state.isNight ? 'night' : 'day';
-    state.env.weather = 'normal';
     
-    // 🟢 [气候系统] 根据关卡配置的气候类型设置天气
-    // 支持所有气候类型：normal, cold, drought, Flooded, Heatwave, Smog, Autumn, Breeding, polluted
+    // 🟢 [背景与天气系统] 优先使用独立配置，否则从 climate 推导
+    const envConfig = levelConfig.environment || {};
+    
+    // 🟢 [调试] 输出完整的 environment 配置
+    if (!state._envConfigLogged || state._envConfigLogged !== levelConfig.id) {
+        console.log(`[背景配置] Level ${levelConfig.id}: environment =`, JSON.stringify(envConfig));
+        console.log(`[背景配置] envConfig.pondBackground = "${envConfig.pondBackground}" (类型: ${typeof envConfig.pondBackground}, undefined?: ${envConfig.pondBackground === undefined})`);
+        state._envConfigLogged = levelConfig.id;
+    }
+    
+    // 1. 设置鱼塘背景（优先使用独立配置）
+    // 🟢 [修复] 检查 pondBackground 是否存在且不为 null/空字符串
+    if (envConfig.pondBackground !== undefined && envConfig.pondBackground !== null && envConfig.pondBackground !== '') {
+        state.env.pondBackground = envConfig.pondBackground;
+        // 🟢 [调试] 输出背景配置
+        if (!state._bgConfigLogged || state._bgConfigLogged !== levelConfig.id) {
+            console.log(`[背景配置] ✅ Level ${levelConfig.id}: 使用独立配置 pondBackground = "${envConfig.pondBackground}"`);
+            state._bgConfigLogged = levelConfig.id;
+        }
+    } else {
+        // 向后兼容：从 climate 推导背景
+        const defaultBackgroundMap = {
+            'normal': 'normal',
+            'cold': 'frozen',
+            'drought': 'drought',
+            'Flooded': 'Flooded',
+            'Heatwave': 'Heatwave',
+            'Smog': 'Smog',
+            'Autumn': 'Autumn',
+            'Breeding': 'Breeding',
+            'polluted': 'polluted'
+        };
+        const climateType = state.levelClimateType || 'normal';
+        state.env.pondBackground = defaultBackgroundMap[climateType] || 'normal';
+        // 🟢 [调试] 输出推导的背景
+        if (!state._bgConfigLogged || state._bgConfigLogged !== levelConfig.id) {
+            console.log(`[背景配置] Level ${levelConfig.id}: 从climate推导 pondBackground = ${state.env.pondBackground} (climate: ${climateType})`);
+            state._bgConfigLogged = levelConfig.id;
+        }
+    }
+    
+    // 2. 设置天气覆盖层（优先使用独立配置）
+    if (envConfig.weather !== undefined) {
+        state.env.weatherOverlay = envConfig.weather; // null 表示无天气
+    } else {
+        // 向后兼容：从 climate 推导天气
+        const defaultWeatherMap = {
+            'cold': 'snow',
+            'drought': 'heat',
+            'normal': null,
+            'Flooded': 'rain',
+            'Heatwave': 'heat',
+            'Smog': 'fog',
+            'Autumn': null,
+            'Breeding': null,
+            'polluted': 'fog'
+        };
+        const climateType = state.levelClimateType || 'normal';
+        state.env.weatherOverlay = defaultWeatherMap[climateType] || null;
+    }
+    
+    // 3. 设置游戏逻辑天气（用于浮萍生长、鸭子表现等，保留原有逻辑）
+    state.env.weather = 'normal';
     if (state.levelClimateType) {
         // 直接使用配置的气候类型
         state.env.weather = state.levelClimateType;
@@ -1562,7 +1816,9 @@ function applyLevelConfig(levelConfig) {
     
     // 🟢 [批次14.1] 统一关卡字段：state.level 只存数字 id，state.levelConfig 存对象
     state.levelConfig = levelConfig;
-    state.level = levelConfig.id || 1;  // 保持 render.js 里 state.level===4 之类逻辑仍可用
+    // 🟢 [修复重置进度] state.level 应该基于 levelIndex + 1，而不是 levelConfig.id
+    // 因为 levelConfig.id 可能是任意值，而 levelIndex 才是真正的关卡索引
+    state.level = (Number.isFinite(state.levelIndex) ? state.levelIndex + 1 : (levelConfig.id || 1));  // 保持 render.js 里 state.level===4 之类逻辑仍可用
     
     // 🟢 [调试] 只在配置变化时输出市场波动配置（避免刷屏）
     const volConfigKey = `level_${levelConfig.id}_vol_${levelConfig.economy?.marketVolatility || 0}`;
@@ -1648,9 +1904,17 @@ function resetGame() {
     
     // 🟢 [批次11] 关卡系统初始化
     state.levelIndex = 0;
+    state.level = 1;  // 🟢 修复：同时重置 state.level（兼容旧系统）
     state.levelTimer = 0;
     state.isLevelClear = false;
     state.isGameOver = false;
+    
+    // 🟢 [修复重置进度] 重置 progress 对象，确保关卡进度被清除
+    if (!state.progress) {
+        state.progress = {};
+    }
+    state.progress.currentLevel = 0;
+    state.progress.highestUnlocked = 0;
     
     // 🟢 [批次15] 初始化游戏模式
     if (!state.gameMode) {
@@ -1693,6 +1957,7 @@ function resetGame() {
         if (LEVELS_FRESH && LEVELS_FRESH.length > 0) {
             selectedLevel = LEVELS_FRESH[0];
             state.levelIndex = 0;
+            state.level = 1;  // 🟢 修复：确保 state.level 也被重置为1
         }
     }
     
@@ -1703,11 +1968,14 @@ function resetGame() {
         const upgradeBonus = (state.meta?.upgrades?.startMoney || 0) * 10;
         const baseMoneyStart = selectedLevel.moneyStart || CONF.INIT_MONEY;
         state.money = baseMoneyStart + upgradeBonus;
+        // 🟢 修复：确保 state.level 与 levelIndex 同步
+        state.level = state.levelIndex + 1;
     } else {
         // 兼容旧系统
         state.money = CONF.INIT_MONEY;
         CONF.TARGET_MONEY = 50;
         state.level = 1;  // 兼容旧 level 字段
+        state.levelIndex = 0;  // 🟢 修复：确保 levelIndex 也被重置
     }
     
     // 🟢 [修复] 在设置完 state.money 后，记录本关起始金额（用于关卡完成检查）
@@ -1776,6 +2044,18 @@ function resetGame() {
     if (!state.dex) {
         state.dex = { discoveredTypes: ['normal'] };
     }
+    // 🟢 [修复重置进度] 确保所有关卡相关字段都被重置
+    // 重置 levelStats（关卡统计）- 注意：这里先不设置 startMoney，等 initLevel() 后再设置
+    state.levelStats = {
+        overflowFines: 0,
+        sellDuckCount: 0,
+        usedDuckTypes: [],
+        startTime: state.frameCount || 0,
+        startMoney: 0  // 将在 initLevel() 后设置
+    };
+    
+    // 🟢 [修复重置进度] 注意：不在这里调用 saveGame()，等 initLevel() 后再保存
+    
     // 🟢 [批次23] 初始化任务系统
     if (!state.quests) {
         state.quests = {
@@ -1837,7 +2117,31 @@ function resetGame() {
     state.showRank = false;
     state.showGuide = false;
     
-    initLevel(); saveGame(); AUDIO.checkBGM(state); 
+    // 🟢 [修复重置进度] 先调用 initLevel() 初始化关卡（会设置正确的 level 和 levelIndex）
+    initLevel();
+    // 🟢 [修复重置进度] 强制确保 level 和 levelIndex 同步（防止被其他代码覆盖）
+    state.levelIndex = 0;
+    state.level = 1;
+    // 🟢 [修复重置进度] 确保关卡目标也被正确设置（使用之前已声明的 LEVELS_FRESH）
+    if (LEVELS_FRESH && LEVELS_FRESH[0]) {
+        const firstLevel = LEVELS_FRESH[0];
+        CONF.TARGET_MONEY = Number(firstLevel.moneyTarget) || 50;
+        if (state.levelInfo) {
+            state.levelInfo.target = CONF.TARGET_MONEY;
+        }
+        if (state.levelConfig) {
+            state.levelConfig.moneyTarget = CONF.TARGET_MONEY;
+        }
+    }
+    // 🟢 [修复重置进度] 确保 levelStats.startMoney 被正确设置
+    if (state.levelStats) {
+        state.levelStats.startMoney = state.money;
+    }
+    // 🟢 [修复重置进度] 调试日志
+    console.log(`[resetGame] 重置后: levelIndex=${state.levelIndex}, level=${state.level}, money=${state.money.toFixed(2)}, target=${CONF.TARGET_MONEY}`);
+    // 🟢 [修复重置进度] 保存重置后的状态，确保 levelIndex 和 level 被正确保存
+    saveGame();
+    AUDIO.checkBGM(state); 
 }
 
 function uploadScore(isManual = false) { if (state.maxMoney <= 0) return; const score = Number(state.maxMoney.toFixed(2)); const myRankId = wx.getStorageSync('my_rank_id'); const data = { score: score, name: state.playerName, avatar: state.avatarUrl, level: state.level, updateTime: new Date() }; if (myRankId) { db.collection('leaderboard').doc(myRankId).update({ data: data }); } else { db.collection('leaderboard').add({ data: { ...data, createTime: new Date() }, success: res => wx.setStorageSync('my_rank_id', res._id) }); } let lastReported = wx.getStorageSync('last_reported_score') || 0; if (score > lastReported) { wx.setUserCloudStorage({ KVDataList: [{ key: 'score', value: String(score) }], success: () => { if(isManual) showMsg("✅ 同步成功！"); wx.setStorage({ key: 'last_reported_score', data: score }); }}); } else if (isManual) { showMsg("✅ 已同步 (最高分未变)"); } }
@@ -1999,13 +2303,32 @@ function enterLevel(levelIndex, keepAssets = true) {
                 // 如果鸭子不在资产池中，添加到资产池
                 const existingDuck = state.ownedDucks.find(d => d.id === duck.id);
                 if (!existingDuck) {
+                    // 🛑 [修复性别保存] 分别保存品种（duckType）和性别（type）
                     state.ownedDucks.push({
                         id: duck.id,
-                        duckType: duck.duckType || duck.type || 'normal',
+                        duckType: duck.duckType || 'normal', // 品种（normal, cleaner, golden等）
+                        type: duck.type || (Math.random() > 0.5 ? 'male' : 'female'), // 性别（male, female, goose）
                         buyPrice: duck.buyPrice || CONF.DUCK_COST || 5,
                         growth: duck.growth || 0,
                         ageStage: duck.ageStage || 'young'
                     });
+                } else {
+                    // 🛑 [修复性别更新] 如果已存在，更新性别和品种（防止数据不一致）
+                    // 只有在明确存在时才更新，避免覆盖已保存的数据
+                    if (duck.duckType) {
+                        existingDuck.duckType = duck.duckType;
+                    } else if (!existingDuck.duckType) {
+                        existingDuck.duckType = 'normal';
+                    }
+                    if (duck.type) {
+                        existingDuck.type = duck.type;
+                    } else if (!existingDuck.type) {
+                        // 只有在资产池中也没有性别时才随机生成
+                        existingDuck.type = Math.random() > 0.5 ? 'male' : 'female';
+                    }
+                    existingDuck.buyPrice = duck.buyPrice || existingDuck.buyPrice || CONF.DUCK_COST || 5;
+                    existingDuck.growth = duck.growth !== undefined ? duck.growth : (existingDuck.growth || 0);
+                    existingDuck.ageStage = duck.ageStage || existingDuck.ageStage || 'young';
                 }
                 // 🟢 [修复] 根据鸭子的位置，分别添加到上场列表或鸭棚列表
                 if (duck.onField) {
@@ -2052,7 +2375,8 @@ function enterLevel(levelIndex, keepAssets = true) {
             if (restoredCount >= maxField) break;
             const duckData = state.ownedDucks.find(d => d.id === duckId);
             if (duckData) {
-                const d = new Duck(null, { type: duckData.duckType });
+                // 🛑 [修复性别恢复] 恢复时同时传入品种和性别
+                const d = new Duck(duckData.type || null, { type: duckData.duckType }); // specialType=性别, duckTypeConfig.type=品种
                 d.id = duckData.id;
                 d.onField = true;
                 d.buyPrice = duckData.buyPrice || CONF.DUCK_COST || 5;
@@ -2068,7 +2392,8 @@ function enterLevel(levelIndex, keepAssets = true) {
             for (let duckId of state.barnDuckIds) {
                 const duckData = state.ownedDucks.find(d => d.id === duckId);
                 if (duckData) {
-                    const d = new Duck(null, { type: duckData.duckType });
+                    // 🛑 [修复性别恢复] 恢复时同时传入品种和性别
+                    const d = new Duck(duckData.type || null, { type: duckData.duckType }); // specialType=性别, duckTypeConfig.type=品种
                     d.id = duckData.id;
                     d.onField = false; // 🟢 鸭棚中的鸭子
                     d.buyPrice = duckData.buyPrice || CONF.DUCK_COST || 5;
@@ -2244,17 +2569,36 @@ function gotoNextLevel() {
     const currentDucks = state.ducks || [];
     for (let i = 0; i < currentDucks.length; i++) {
         const duck = currentDucks[i];
-        if (duck && duck.id) {
-            const existingDuck = state.ownedDucks.find(d => d.id === duck.id);
-            if (!existingDuck) {
-                state.ownedDucks.push({
-                    id: duck.id,
-                    duckType: duck.duckType || duck.type || 'normal',
-                    buyPrice: duck.buyPrice || CONF.DUCK_COST || 5,
-                    growth: duck.growth || 0,
-                    ageStage: duck.ageStage || 'young'
-                });
-            }
+            if (duck && duck.id) {
+                const existingDuck = state.ownedDucks.find(d => d.id === duck.id);
+                if (!existingDuck) {
+                    // 🛑 [修复性别保存] 分别保存品种（duckType）和性别（type）
+                    state.ownedDucks.push({
+                        id: duck.id,
+                        duckType: duck.duckType || 'normal', // 品种（normal, cleaner, golden等）
+                        type: duck.type || (Math.random() > 0.5 ? 'male' : 'female'), // 性别（male, female, goose）
+                        buyPrice: duck.buyPrice || CONF.DUCK_COST || 5,
+                        growth: duck.growth || 0,
+                        ageStage: duck.ageStage || 'young'
+                    });
+                } else {
+                    // 🛑 [修复性别更新] 如果已存在，更新性别和品种（防止数据不一致）
+                    // 只有在明确存在时才更新，避免覆盖已保存的数据
+                    if (duck.duckType) {
+                        existingDuck.duckType = duck.duckType;
+                    } else if (!existingDuck.duckType) {
+                        existingDuck.duckType = 'normal';
+                    }
+                    if (duck.type) {
+                        existingDuck.type = duck.type;
+                    } else if (!existingDuck.type) {
+                        // 只有在资产池中也没有性别时才随机生成
+                        existingDuck.type = Math.random() > 0.5 ? 'male' : 'female';
+                    }
+                    existingDuck.buyPrice = duck.buyPrice || existingDuck.buyPrice || CONF.DUCK_COST || 5;
+                    existingDuck.growth = duck.growth !== undefined ? duck.growth : (existingDuck.growth || 0);
+                    existingDuck.ageStage = duck.ageStage || existingDuck.ageStage || 'young';
+                }
             // 🟢 [修复] 根据鸭子的位置，分别添加到上场列表或鸭棚列表
             if (duck.onField) {
                 if (!state.fieldDuckIds.includes(duck.id)) {
@@ -2446,21 +2790,7 @@ function onLevelWin(state) {
         });
     }
     
-    // 🟢 [批次18] 通关奖励研究点
-    if (!state.meta) {
-        state.meta = {
-            researchPoints: 0,
-            upgrades: {
-                startMoney: 0, duckweedCap: 0, overflowFine: 0,
-                barnCapacity: 0, sellPremium: 0, shopRefresh: 0
-            }
-        };
-    }
-    // 根据关卡难度给予研究点（1-3点）
-    const levelId = state.levelConfig?.id || 1;
-    const researchReward = Math.min(3, Math.max(1, Math.floor(levelId / 3) + 1));
-    state.meta.researchPoints += researchReward;
-    showMsg(`🔬 获得研究点: +${researchReward} (总计: ${state.meta.researchPoints})`);
+    // 🟢 [已删除] 研究系统已移除，不再奖励研究点
     
     // 🟢 [批次23] 检查关卡完成时的任务进度
     if (typeof checkQuestOnLevelComplete === 'function') {
@@ -2471,6 +2801,48 @@ function onLevelWin(state) {
     if (typeof calculateAndSaveScore === 'function') {
         calculateAndSaveScore();
     }
+    
+    // 🎭 [AI导演系统] 更新玩家画像
+    if (!state.playerProfile) {
+        state.playerProfile = {
+            style: 'balanced',
+            winStreak: 0,
+            loseStreak: 0,
+            history: []
+        };
+    }
+    
+    const profile = state.playerProfile;
+    profile.winStreak++;
+    profile.loseStreak = 0;
+    
+    // 分析本局数据
+    const levelStats = state.levelStats || {};
+    const fines = levelStats.overflowFines || 0;
+    const netProfit = (state.money || 0) - (state.levelStats?.startMoney || 0);
+    const target = state.levelConfig?.moneyTarget || 100;
+    const timeUsed = (state.frameCount - (state.levelStartFrame || 0)) / 60; // 秒
+    
+    // 记录历史（最多保留5关）
+    profile.history.push({ netProfit, timeUsed, fines });
+    if (profile.history.length > 5) {
+        profile.history.shift();
+    }
+    
+    // 判定玩家风格
+    if (fines > 5) {
+        profile.style = 'idler'; // 不爱管环境
+    } else if (netProfit > target * 2) {
+        profile.style = 'capitalist'; // 有钱
+    } else if (timeUsed < 60) {
+        profile.style = 'rusher'; // 速通
+    } else if (profile.loseStreak >= 2) {
+        profile.style = 'struggler'; // 困难户
+    } else {
+        profile.style = 'balanced'; // 平衡
+    }
+    
+    console.log(`[AI导演] 玩家画像更新: style=${profile.style}, winStreak=${profile.winStreak}, fines=${fines}, netProfit=${netProfit.toFixed(1)}`);
     
     vibrate('heavy');
     saveProgress(); // 使用新的保存函数
@@ -2503,16 +2875,102 @@ function saveProgress() {
 
 /**
  * 🟢 [修复套利] 统一失败入口：checkFail（唯一真理）
- * Fail-fast：现金 <= 0 立即失败
+ * 🛑 [破产保护] 现金 <= 0 时，先强制变卖资产，直到真的破产才失败
  */
 function checkFail() {
     // ✅ 已胜利则不再失败（避免同一帧既胜利又失败的竞态）
     if (state.levelWon) return false;
     
-    // Fail-fast：现金 <= 0 立即失败
+    // 🛑 [破产保护] 现金 <= 0 时，先尝试强制变卖资产
     if (state.money <= 0) {
-        state.failReason = state.failReason || "bankrupt";
-        return true;
+        // 标记：是否已经尝试过强制变卖（避免无限循环）
+        if (!state._bankruptProtectionAttempted) {
+            state._bankruptProtectionAttempted = true;
+            
+            // 第一步：强制变卖仓库资产
+            const wh = state.warehouse || {};
+            const eggNormalCount = wh.egg_normal || 0;
+            const eggGoldenCount = wh.egg_golden || 0;
+            const multiplier = state.market ? state.market.multiplier : 1.0;
+            const warehouseValue = (eggNormalCount * CONF.PRICE_EGG + eggGoldenCount * CONF.PRICE_SWAN_EGG) * multiplier;
+            
+            if (warehouseValue > 0) {
+                // 强制变卖所有仓库资产
+                const { earn } = require('./economy.js');
+                earn(warehouseValue, 'bankrupt_protection_warehouse', null, true);
+                state.warehouse = { egg_normal: 0, egg_golden: 0 };
+                showMsg(`⚠️ 资金不足，已自动变卖仓库资产 +¥${warehouseValue.toFixed(2)}`);
+                state._bankruptProtectionAttempted = false; // 重置，允许再次检查
+                return false; // 继续游戏
+            }
+            
+            // 第二步：如果仓库资产卖完了还是0，强制变卖鸭子（优先卖成长度高的）
+            if (state.money <= 0 && state.ducks && state.ducks.length > 0) {
+                // 按成长度排序（从高到低），优先卖成长度高的
+                const ducksToSell = state.ducks
+                    .map((d, idx) => ({ duck: d, idx }))
+                    .filter(({ duck }) => duck && canSellDuck(duck, false))
+                    .sort((a, b) => {
+                        const growthA = a.duck.growth !== undefined ? a.duck.growth : (a.duck.age || 0);
+                        const growthB = b.duck.growth !== undefined ? b.duck.growth : (b.duck.age || 0);
+                        return growthB - growthA; // 降序：成长度高的优先
+                    });
+                
+                if (ducksToSell.length > 0) {
+                    // 只卖一只，避免一次性卖太多
+                    const { duck, idx } = ducksToSell[0];
+                    if (sellDuck(idx, false)) {
+                        showMsg(`⚠️ 资金不足，已自动变卖成长度最高的鸭子`);
+                        state._bankruptProtectionAttempted = false; // 重置，允许再次检查
+                        return false; // 继续游戏
+                    }
+                }
+            }
+            
+            // 第三步：如果仓库和鸭子都没了，余额还是0，才是真的破产
+            if (state.money <= 0) {
+                state.failReason = state.failReason || "bankrupt";
+                
+                // 🎭 [AI导演系统] 更新玩家画像失败记录
+                if (!state.playerProfile) {
+                    state.playerProfile = {
+                        style: 'balanced',
+                        winStreak: 0,
+                        loseStreak: 0,
+                        history: []
+                    };
+                }
+                state.playerProfile.loseStreak++;
+                state.playerProfile.winStreak = 0;
+                
+                showMsg(`💀 破产！资产已全部变卖，游戏结束`);
+                return true; // 真的破产了
+            } else {
+                // 变卖资产后有钱了，重置标记
+                state._bankruptProtectionAttempted = false;
+                return false;
+            }
+        } else {
+            // 已经尝试过强制变卖，但还是破产了
+            state.failReason = state.failReason || "bankrupt";
+            
+            // 🎭 [AI导演系统] 更新玩家画像失败记录
+            if (!state.playerProfile) {
+                state.playerProfile = {
+                    style: 'balanced',
+                    winStreak: 0,
+                    loseStreak: 0,
+                    history: []
+                };
+            }
+            state.playerProfile.loseStreak++;
+            state.playerProfile.winStreak = 0;
+            
+            return true;
+        }
+    } else {
+        // 有钱了，重置破产保护标记
+        state._bankruptProtectionAttempted = false;
     }
     return false;
 }
@@ -3574,6 +4032,8 @@ function updateMarketSystem() {
         if (market.trend !== oldTrend || Math.abs(multiplier - oldMultiplier) > 0.3) {
             let trendIcon = market.trend === 'slump' ? '📉' : (market.trend === 'boom' ? '🔥' : '📊');
             let trendText = market.trend === 'slump' ? '下跌' : (market.trend === 'boom' ? '大涨' : '平稳');
+            // 🎨 [深度UI优化] 使用情报系统替代 showMsg
+            pushTicker(`📈 市场波动：${trendText}！生鲜价格 ×${multiplier.toFixed(1)}`, 'money');
             showMsg(`${trendIcon} 行情${trendText}！生鲜价格 ×${multiplier.toFixed(1)}`);
         }
         
@@ -3695,6 +4155,35 @@ function getPerishableCount(item) {
 }
 
 function updateEcosystem(visualDensity) { 
+    // 🛑 [贫瘠惩罚系统] 实时计算生态状态并触发警告
+    if (state.plants && state.levelDuckweedCap) {
+        const totalPlants = state.plants.length + (state.overflowPlants || 0);
+        const ecoDensity = totalPlants / (state.levelDuckweedCap || 200);
+        
+        // 更新生态状态
+        let ecoStatus = 'normal';
+        if (ecoDensity < 0.15) {
+            ecoStatus = 'scarcity'; // 贫瘠
+        } else if (ecoDensity > 0.85) {
+            ecoStatus = 'polluted'; // 富营养化
+        }
+        
+        state.ecoStatus = ecoStatus;
+        state.ecoDensity = Math.max(0, Math.min(1, ecoDensity));
+        
+        // 🛑 贫瘠警告：每10秒（600帧）触发一次警告
+        if (ecoStatus === 'scarcity') {
+            if (!state._scarcityWarningTimer) state._scarcityWarningTimer = 0;
+            state._scarcityWarningTimer++;
+            if (state._scarcityWarningTimer >= 600) {
+                state._scarcityWarningTimer = 0;
+                pushTicker("⚠️ 极度贫瘠！鸭群开始焦虑，消耗加倍！", 'critical');
+            }
+        } else {
+            state._scarcityWarningTimer = 0;
+        }
+    }
+    
     const buffs = state.buffs || {};
     if (buffs.growthBoostTimer > 0) {
         buffs.growthBoostTimer--;
@@ -3931,6 +4420,16 @@ function moveDuckToBarn(duckId) {
         return false;
     }
     
+    // 🟢 [鸭棚容量限制] 检查鸭棚容量
+    const currentBarnCount = getBarnDuckCount();
+    const maxCapacity = getBarnCapacity();
+    if (currentBarnCount >= maxCapacity) {
+        const { showMsg } = require('./model.js');
+        showMsg("🏠 鸭棚床位已满，无法休息！");
+        console.log(`[鸭棚系统] 鸭棚已满（${currentBarnCount}/${maxCapacity}），无法移入`);
+        return false;
+    }
+    
     duck.onField = false;
     
     // 🟢 [修复] 更新 barnDuckIds 和 fieldDuckIds
@@ -3953,6 +4452,268 @@ function moveDuckToBarn(duckId) {
     console.log(`[鸭棚系统] 鸭子 ${duckId} 已移到鸭棚（当前水面: ${fieldDuckCount}/${CONF.MAX_FIELD_DUCKS}）`);
     saveGame();
     return true;
+}
+
+/**
+ * 🟢 [维护费可视化] 计算当前鸭棚总维护费（每秒）
+ * @returns {number} 维护费用（每秒）
+ */
+function calculateBarnMaintenanceCost() {
+    if (!state.ducks || state.ducks.length === 0) return 0;
+    
+    let totalCost = 0;
+    for (let i = 0; i < state.ducks.length; i++) {
+        const d = state.ducks[i];
+        if (!d || d.onField !== false) continue; // 只计算不在水面的鸭子
+        
+        // 每只鸭子基础费 0.5 * hungerCost
+        const baseCost = 0.5;
+        const duckHungerCost = d.hungerCost || 1.0;
+        const duckCost = baseCost * duckHungerCost;
+        totalCost += duckCost;
+    }
+    return totalCost;
+}
+
+/**
+ * 🟢 [生命值系统] 鸭棚付费回血循环（建议每秒调用一次）
+ * 遍历所有不在水面的鸭子，计算维护费并回血/回蓝
+ */
+function updateBarnLogic() {
+    if (!state.ducks || state.ducks.length === 0) return;
+    
+    // 计算所有鸭棚鸭子的总维护费
+    let totalCost = 0;
+    const barnDucks = [];
+    
+    for (let i = 0; i < state.ducks.length; i++) {
+        const d = state.ducks[i];
+        if (!d || d.onField !== false) continue; // 只计算不在水面的鸭子
+        
+        // 每只鸭子基础费 0.5 * hungerCostMultiplier
+        // 使用 duck.hungerCost 作为乘数因子（hungerCost 已包含类型倍率）
+        const baseCost = 0.5;
+        const duckHungerCost = d.hungerCost || 1.0;
+        const duckCost = baseCost * duckHungerCost;
+        totalCost += duckCost;
+        barnDucks.push(d);
+    }
+    
+    if (barnDucks.length === 0) return;
+    
+    // 尝试扣费
+    const { spend } = require('./economy.js');
+    const paymentSuccess = spend(totalCost, 'barn_feed', false);
+    
+    // 🎨 [深度UI优化] 触发情报提示
+    if (totalCost > 0.1) {
+        pushTicker(`🏠 鸭棚维护费 -¥${totalCost.toFixed(1)}`, 'money');
+    }
+    
+    if (paymentSuccess) {
+        // 扣费成功：所有鸭棚鸭子回血回蓝
+        for (let i = 0; i < barnDucks.length; i++) {
+            const d = barnDucks[i];
+            d.energy = Math.min(100, d.energy + 5);
+            // 初始化 hp 和 maxHp（向后兼容）
+            if (d.hp === undefined) d.hp = 100;
+            if (d.maxHp === undefined) d.maxHp = 100;
+            d.hp = Math.min(d.maxHp, d.hp + 2);
+            // 如果 HP >= 100，自动解除生病
+            if (d.hp >= 100) {
+                d.isSick = false;
+            }
+        }
+    } else {
+        // 扣费失败（没钱买饲料）：鸭棚鸭子也会饿病
+        for (let i = 0; i < barnDucks.length; i++) {
+            const d = barnDucks[i];
+            d.energy = Math.max(0, d.energy - 2);
+            // 初始化 hp（向后兼容）
+            if (d.hp === undefined) d.hp = 100;
+            if (d.maxHp === undefined) d.maxHp = 100;
+            // 如果能量 <= 0，掉血
+            if (d.energy <= 0) {
+                d.hp -= 0.5;
+                // 如果 HP <= 0，触发生病
+                if (d.hp <= 0 && !d.isSick) {
+                    d.isSick = true;
+                }
+            }
+            // 限制 HP 范围
+            d.hp = Math.max(0, Math.min(d.maxHp, d.hp));
+        }
+    }
+}
+
+/**
+ * 🟢 [生命值系统] 医生鸭自动治疗
+ * 检查场上是否有医生鸭，治疗范围内的病鸭
+ * 🟢 [医生能量守恒] 治疗需要消耗能量，防止永动机
+ */
+function updateMedicLogic() {
+    if (!state.ducks || state.ducks.length === 0) return;
+    
+    // 查找医生鸭（在水面的，拥有 medic 能力的，且能量充足、未生病）
+    const medicDucks = [];
+    for (let i = 0; i < state.ducks.length; i++) {
+        const d = state.ducks[i];
+        // 🟢 [医生能量守恒] 只有能量 >= 30 且未生病时才能治疗
+        if (d && d.onField && d.hasAbility && d.hasAbility('medic') && 
+            d.energy >= 30 && !d.isSick) {
+            medicDucks.push(d);
+        }
+    }
+    
+    if (medicDucks.length === 0) return; // 没有可用的医生鸭
+    
+    // 查找所有生病的鸭子（在水面的）
+    const sickDucks = [];
+    for (let i = 0; i < state.ducks.length; i++) {
+        const d = state.ducks[i];
+        if (d && d.onField && d.isSick) {
+            // 初始化 hp（向后兼容）
+            if (d.hp === undefined) d.hp = 0;
+            if (d.maxHp === undefined) d.maxHp = 100;
+            sickDucks.push(d);
+        }
+    }
+    
+    if (sickDucks.length === 0) return; // 没有生病的鸭子
+    
+    // 医生鸭治疗范围
+    const healRange = 200;
+    const healRangeSq = healRange * healRange;
+    const { spawnFloatText } = require('./model.js');
+    
+    // 对每只医生鸭，治疗范围内的病鸭
+    for (let m = 0; m < medicDucks.length; m++) {
+        const medic = medicDucks[m];
+        // 🟢 [医生能量守恒] 再次检查能量（可能在循环中消耗）
+        if (medic.energy < 30 || medic.isSick) continue;
+        
+        for (let s = 0; s < sickDucks.length; s++) {
+            const sick = sickDucks[s];
+            if (sick.isSick === false) continue; // 已经痊愈
+            
+            // 计算距离
+            const dx = sick.x - medic.x;
+            const dy = sick.y - medic.y;
+            const distSq = dx * dx + dy * dy;
+            
+            if (distSq <= healRangeSq) {
+                // 🟢 [医生能量守恒] 治疗消耗25点能量
+                medic.energy = Math.max(0, medic.energy - 25);
+                // 显示医生鸭消耗能量的提示
+                spawnFloatText("-25⚡", medic.x, medic.y - 40, 16, '#FF9800');
+                
+                // 在治疗范围内，恢复 HP
+                sick.hp += 1.0;
+                sick.hp = Math.min(sick.maxHp, sick.hp);
+                
+                // 显示被治疗者的提示
+                spawnFloatText("+💊", sick.x, sick.y - 30, 18, '#4CAF50');
+                
+                // 如果 HP >= 50，解除生病状态
+                if (sick.hp >= 50) {
+                    sick.isSick = false;
+                    // 显示痊愈特效
+                    spawnFloatText("💚痊愈", sick.x, sick.y - 30, 18, '#4CAF50');
+                }
+                
+                // 🟢 [医生能量守恒] 如果医生鸭能量不足，停止治疗
+                if (medic.energy < 30) {
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 🟢 [一键管理] 将所有能量 < 30 的鸭子回棚休息
+ * @returns {number} 操作的鸭子数量
+ */
+function restAllTiredDucks() {
+    if (!state.ducks || state.ducks.length === 0) return 0;
+    
+    // 🛑 [修复] 检查鸭棚容量限制
+    const currentBarnCount = getBarnDuckCount();
+    const maxCapacity = getBarnCapacity();
+    if (currentBarnCount >= maxCapacity) {
+        return -1; // 返回 -1 表示鸭棚已满
+    }
+    
+    let count = 0;
+    const needRest = []; // 需要休息的鸭子列表
+    
+    // 先找出所有需要休息的鸭子
+    for (let i = 0; i < state.ducks.length; i++) {
+        const d = state.ducks[i];
+        if (d && d.onField) {
+            // 确保 hp 和 maxHp 已初始化
+            if (d.hp === undefined) d.hp = 100;
+            if (d.maxHp === undefined) d.maxHp = 100;
+            
+            // 能量低、生病或血量不满的鸭子都可以回棚
+            if (d.energy < 50 || d.isSick || d.hp < d.maxHp) {
+                needRest.push(i);
+            }
+        }
+    }
+    
+    // 检查是否有足够的容量
+    const availableCapacity = maxCapacity - currentBarnCount;
+    if (needRest.length > 0 && availableCapacity <= 0) {
+        return -1; // 鸭棚已满
+    }
+    
+    // 只移动能容纳的数量
+    const canRest = Math.min(needRest.length, availableCapacity);
+    for (let i = 0; i < canRest; i++) {
+        const duckIdx = needRest[i];
+        const d = state.ducks[duckIdx];
+        if (d && d.onField) {
+            d.onField = false;
+            count++;
+        }
+    }
+    
+    if (count > 0) {
+        saveGame();
+    }
+    
+    return count;
+}
+
+/**
+ * 🟢 [一键管理] 将鸭棚中健康的鸭子出战（直到达到上限）
+ * @returns {number} 操作的鸭子数量
+ */
+function deployHealthyDucks() {
+    if (!state.ducks || state.ducks.length === 0) return 0;
+    
+    const maxActive = getMaxActiveDucks();
+    const currentOnField = state.ducks.filter(d => d && d.onField).length;
+    
+    if (currentOnField >= maxActive) return 0; // 已达上限
+    
+    let count = 0;
+    const needDeploy = maxActive - currentOnField;
+    
+    for (let i = 0; i < state.ducks.length && count < needDeploy; i++) {
+        const d = state.ducks[i];
+        if (d && !d.onField && d.energy >= 90 && !d.isSick) {
+            d.onField = true;
+            count++;
+        }
+    }
+    
+    if (count > 0) {
+        saveGame();
+    }
+    
+    return count;
 }
 
 /**
@@ -4030,76 +4791,8 @@ function base64Decode(str) {
     return result;
 }
 
-/**
- * 🟢 [批次17] 编码关卡配置为分享码
- * @param {Object} levelConfig - 关卡配置对象
- * @returns {string} 分享码（base64 编码）
- */
-function encodeLevelConfig(levelConfig) {
-    if (!levelConfig) return null;
-    
-    // 提取关键字段
-    const compact = {
-        id: levelConfig.id || 0,
-        moneyTarget: levelConfig.moneyTarget || 0,
-        duckweedCap: levelConfig.duckweedCap || 200,
-        duckweedGrowthPerSec: levelConfig.duckweedGrowthPerSec || 0.5,
-        overflowFinePerSec: levelConfig.overflowFinePerSec || 0.5,
-        cold: levelConfig.climate?.cold || false,
-        nightCycle: levelConfig.climate?.nightCycle || false,
-        nightRatio: levelConfig.climate?.nightRatio || 0,
-        sameTypePenalty: levelConfig.restrictions?.sameTypePenalty || 0
-    };
-    
-    try {
-        const json = JSON.stringify(compact);
-        return base64Encode(json);
-    } catch (e) {
-        console.error('[关卡分享码] 编码失败:', e);
-        return null;
-    }
-}
-
-/**
- * 🟢 [批次17] 解码分享码为关卡配置
- * @param {string} code - 分享码
- * @returns {Object|null} 关卡配置对象，失败返回 null
- */
-function decodeLevelConfig(code) {
-    if (!code || typeof code !== 'string') return null;
-    
-    try {
-        // 解码 base64
-        const json = base64Decode(code);
-        const compact = JSON.parse(json);
-        
-        // 还原为完整关卡配置格式
-        return {
-            id: compact.id || 0,
-            name: `分享关卡 ${compact.id || '?'}`,
-            moneyStart: 8.00,
-            moneyTarget: compact.moneyTarget || 50,
-            duckweedStart: 30,
-            duckweedCap: compact.duckweedCap || 200,
-            duckweedGrowthPerSec: compact.duckweedGrowthPerSec || 0.5,
-            overflowFinePerSec: compact.overflowFinePerSec || 0.5,
-            climate: {
-                cold: compact.cold || false,
-                nightCycle: compact.nightCycle || false,
-                nightRatio: compact.nightRatio || 0
-            },
-            restrictions: {
-                maxFieldDucks: 10,
-                sameTypePenalty: compact.sameTypePenalty || 0
-            },
-            unlockDucks: ['normal'],
-            unlockReward: []
-        };
-    } catch (e) {
-        console.error('[关卡分享码] 解码失败:', e);
-        return null;
-    }
-}
+// 🟢 [已删除] 关卡码系统已移除
+// encodeLevelConfig() 和 decodeLevelConfig() 函数已删除
 
 // 购买小鱼苗
 // 🟢 [移除] buyFry 函数已移除
@@ -4107,10 +4800,13 @@ function decodeLevelConfig(code) {
 /**
  * 🟢 [唯一真理函数] 判断鸭子是否可以卖出（40-80%成长阶段）
  * @param {Object} duck - 鸭子对象
+ * @param {boolean} fromField - 是否从水面紧急出售（默认 false）
  * @returns {boolean} 是否可以卖出
  */
-function canSellDuck(duck) {
-    if (!duck || duck.onField === true) return false; // 只能卖鸭棚中的鸭子
+function canSellDuck(duck, fromField = false) {
+    if (!duck) return false;
+    // 🟢 [水面紧急出售] 如果fromField为true，允许水面出售；否则只能卖鸭棚中的鸭子
+    if (!fromField && duck.onField === true) return false;
     
     // 🟢 [修复套利] 冷却检查：刚买 N 秒内不能卖（防点击套利/误触）
     const runTime = state.runTime || (state.frameCount || 0) / 60; // 秒
@@ -4131,9 +4827,10 @@ function canSellDuck(duck) {
 /**
  * 🟢 [批次8] 卖出鸭棚中的鸭子（基于 growth）
  * @param {number} duckId - 鸭子在 state.ducks 数组中的索引
+ * @param {boolean} fromField - 是否从水面紧急出售（默认 false）
  * @returns {boolean} 是否成功
  */
-function sellDuck(duckId) {
+function sellDuck(duckId, fromField = false) {
     if (!state.ducks || duckId < 0 || duckId >= state.ducks.length) {
         console.log(`[卖鸭系统] 无效的鸭子ID: ${duckId}`);
         return false;
@@ -4145,15 +4842,15 @@ function sellDuck(duckId) {
         return false;
     }
     
-    // 🟢 [批次8] 只能卖鸭棚中的鸭子
-    if (duck.onField === true) {
+    // 🟢 [水面紧急出售] 如果fromField为true，允许水面出售但价格打5折
+    if (duck.onField === true && !fromField) {
         console.log(`[卖鸭系统] 鸭子 ${duckId} 在水面，必须先移入鸭棚才能卖出`);
         showMsg("⚠️ 只能卖出鸭棚中的鸭子！");
         return false;
     }
     
-    // 🟢 [修复套利] 使用唯一真理函数检查是否可以卖出
-    if (!canSellDuck(duck)) {
+    // 🟢 [修复套利] 使用唯一真理函数检查是否可以卖出（水面出售也需要满足最小成长要求）
+    if (!canSellDuck(duck, fromField)) {
         const runTime = state.runTime || (state.frameCount || 0) / 60;
         const growth = duck.growth !== undefined ? duck.growth : (duck.age || 0);
         if (duck.lastSellAllowedAt != null && runTime < duck.lastSellAllowedAt) {
@@ -4213,7 +4910,12 @@ function sellDuck(duckId) {
         multiplier += 0.20; // 公鸭黄金期额外 +20%
     }
     
-    const price = base * multiplier;
+    let price = base * multiplier;
+    
+    // 🟢 [水面紧急出售] 如果从水面出售，价格打5折（紧急甩卖折扣）
+    if (fromField) {
+        price = price * 0.5;
+    }
     
     // 🟢 [修复套利] 卖鸭手续费（二次保险，彻底封掉倒卖套利）
     const SELL_TAX_RATE = 0.05; // 5%手续费
@@ -4272,9 +4974,13 @@ function sellDuck(duckId) {
     spend(tax, 'sell_tax'); // 手续费计入支出（isLevelExpense=true 是默认值）
     state.ducks.splice(duckId, 1);
     
-    console.log(`[卖鸭系统] 卖出鸭子 ${duckId}（成长: ${growth.toFixed(1)}%，卖价: ${price.toFixed(2)}，手续费: ${tax.toFixed(2)}，净得: ${net.toFixed(2)}）`);
-    showMsg(`💰 ${stageText} +${net.toFixed(2)}（手续费 ${tax.toFixed(2)}）`);
-    spawnFloatText(`+${net.toFixed(2)}`, screenWidth/2, screenHeight/2, 32, '#4CAF50');
+    console.log(`[卖鸭系统] 卖出鸭子 ${duckId}（成长: ${growth.toFixed(1)}%，卖价: ${price.toFixed(2)}，手续费: ${tax.toFixed(2)}，净得: ${net.toFixed(2)}${fromField ? ' [水面紧急出售]' : ''}）`);
+    if (fromField) {
+        showMsg(`⚠️ 紧急出售（5折）：获得 ¥${net.toFixed(2)}`);
+    } else {
+        showMsg(`💰 ${stageText} +${net.toFixed(2)}（手续费 ${tax.toFixed(2)}）`);
+    }
+    spawnFloatText(`+${net.toFixed(2)}`, screenWidth/2, screenHeight/2, 32, fromField ? '#FF6B35' : '#4CAF50');
     
     // 🟢 [批次21] 引导步骤2完成：卖掉了黄金鸭（暂时注释）
     // if (state.tutorial && state.tutorial.enabled && state.tutorial.step === 2 && growth >= 40 && growth <= 80) {
@@ -4289,48 +4995,8 @@ function sellDuck(duckId) {
     return true;
 }
 
-/**
- * 🟢 [批次18] 购买研究升级
- * @param {string} upgradeId - 升级ID (startMoney/duckweedCap/overflowFine/barnCapacity/sellPremium/shopRefresh)
- * @returns {boolean} 是否成功
- */
-function buyResearchUpgrade(upgradeId) {
-    if (!state.meta) {
-        state.meta = {
-            researchPoints: 0,
-            upgrades: {
-                startMoney: 0, duckweedCap: 0, overflowFine: 0,
-                barnCapacity: 0, sellPremium: 0, shopRefresh: 0
-            }
-        };
-    }
-    
-    const currentLevel = state.meta.upgrades[upgradeId] || 0;
-    // 升级消耗：1, 2, 3, 5, 8, 13...
-    const costs = [1, 2, 3, 5, 8, 13, 21, 34, 55];
-    const cost = costs[Math.min(currentLevel, costs.length - 1)] || costs[costs.length - 1];
-    
-    if (state.meta.researchPoints < cost) {
-        showMsg(`🔬 研究点不足！需要 ${cost} 点`);
-        return false;
-    }
-    
-    state.meta.researchPoints -= cost;
-    state.meta.upgrades[upgradeId] = (currentLevel || 0) + 1;
-    
-    const upgradeNames = {
-        startMoney: '起始金币',
-        duckweedCap: '浮萍上限',
-        overflowFine: '水质污染罚款减免',
-        barnCapacity: '鸭棚容量',
-        sellPremium: '卖鸭溢价',
-        shopRefresh: '商店刷新'
-    };
-    
-    showMsg(`✅ 升级成功：${upgradeNames[upgradeId]} Lv.${state.meta.upgrades[upgradeId]}`);
-    saveGame();
-    return true;
-}
+// 🟢 [已删除] 研究系统已移除
+// buyResearchUpgrade() 函数已删除
 
 /**
  * 🟢 [批次23] 生成每日任务
@@ -5477,6 +6143,133 @@ class DevBot {
   }
 }
 
+/**
+ * 🎨 [深度UI优化] 智能情报系统 - 推送消息到情报带
+ * @param {string} text - 消息文本
+ * @param {string} type - 消息类型: 'critical' | 'money' | 'env' | 'info'
+ * @param {number} duration - 显示时长（帧数，默认根据优先级自动计算）
+ */
+function pushTicker(text, type = 'info', duration = null) {
+    if (!state.ticker) {
+        state.ticker = {
+            messages: [],
+            current: null,
+            timer: 0,
+            history: []
+        };
+    }
+    
+    // 优先级映射
+    const priorities = {
+        'critical': 10,  // 红色，最高优先级
+        'money': 5,      // 黄色，高优先级
+        'env': 3,        // 蓝色，中优先级
+        'info': 1        // 白色，低优先级
+    };
+    
+    const priority = priorities[type] || 1;
+    
+    // 默认显示时长（根据优先级）
+    if (duration === null) {
+        duration = priority >= 10 ? 180 : (priority >= 5 ? 120 : (priority >= 3 ? 90 : 60)); // 3秒/2秒/1.5秒/1秒
+    }
+    
+    const message = {
+        text,
+        type,
+        priority,
+        time: state.frameCount || 0,
+        duration
+    };
+    
+    // 高优先级消息直接替换当前消息
+    if (priority >= 5 && state.ticker.current) {
+        // 将当前消息移回队列（如果优先级较低）
+        if (state.ticker.current.priority < priority) {
+            state.ticker.messages.unshift(state.ticker.current);
+        }
+        state.ticker.current = message;
+        state.ticker.timer = 0;
+    } else {
+        // 低优先级消息进入队列
+        state.ticker.messages.push(message);
+    }
+    
+    // 如果当前没有消息，立即显示
+    if (!state.ticker.current && state.ticker.messages.length > 0) {
+        // 按优先级排序队列
+        state.ticker.messages.sort((a, b) => b.priority - a.priority);
+        state.ticker.current = state.ticker.messages.shift();
+        state.ticker.timer = 0;
+    }
+}
+
+/**
+ * 🌿 [生态平衡系统] 获取生态状态
+ * 每秒计算一次生态密度并更新状态
+ * @returns {Object} { status: 'scarcity'|'balanced'|'polluted', density: number }
+ */
+function getEcologicalStatus() {
+    if (!state.plants || !state.levelDuckweedCap) {
+        return { status: 'balanced', density: 0.5 };
+    }
+    
+    // 计算生态密度
+    const totalPlants = state.plants.length + (state.overflowPlants || 0);
+    const density = totalPlants / (state.levelDuckweedCap || 200);
+    
+    // 更新 state 中的生态状态（用于 UI 显示）
+    state.ecoDensity = Math.max(0, Math.min(1, density));
+    
+    let status = 'normal';
+    if (density < 0.15) {
+        status = 'scarcity'; // 贫瘠
+    } else if (density > 0.85) {
+        status = 'polluted'; // 富营养化
+    }
+    
+    state.ecoStatus = status;
+    
+    return { status, density };
+}
+
+/**
+ * 🎨 [深度UI优化] 更新情报系统
+ */
+function updateTicker() {
+    if (!state.ticker) return;
+    
+    // 如果当前有消息，更新计时器
+    if (state.ticker.current) {
+        state.ticker.timer++;
+        
+        // 如果超过显示时长，切换到下一条消息
+        if (state.ticker.timer >= state.ticker.current.duration) {
+            // 保存到历史记录（最多保留10条）
+            state.ticker.history.push(state.ticker.current);
+            if (state.ticker.history.length > 10) {
+                state.ticker.history.shift();
+            }
+            
+            // 从队列中取下一条消息
+            if (state.ticker.messages.length > 0) {
+                // 按优先级排序
+                state.ticker.messages.sort((a, b) => b.priority - a.priority);
+                state.ticker.current = state.ticker.messages.shift();
+                state.ticker.timer = 0;
+            } else {
+                state.ticker.current = null;
+                state.ticker.timer = 0;
+            }
+        }
+    } else if (state.ticker.messages.length > 0) {
+        // 如果当前没有消息，从队列中取一条
+        state.ticker.messages.sort((a, b) => b.priority - a.priority);
+        state.ticker.current = state.ticker.messages.shift();
+        state.ticker.timer = 0;
+    }
+}
+
 module.exports = {
     DUCK_UNLOCK_TIPS,
     loadCloudConfig, initLevel, loadSave, saveGame, resetGame, hardReset,
@@ -5498,6 +6291,12 @@ module.exports = {
     moveDuckToField, moveDuckToBarn,
     // 🟢 [批次E] 鸭棚扩建
     getBarnUpgradeInfo, upgradeBarn,
+    // 🟢 [生命值系统] 鸭棚后勤与医生逻辑
+    updateBarnLogic, updateMedicLogic, calculateBarnMaintenanceCost,
+    // 🟢 [鸭棚容量限制] 容量计算函数
+    getBarnCapacity, getBarnDuckCount,
+    // 🟢 [一键管理] 鸭子管理函数
+    restAllTiredDucks, deployHealthyDucks,
     // 🟢 [卖鸭系统] 卖出鸭子方法
     sellDuck,
     // 🟢 [DEV Bot] 允许调用的唯一动作
@@ -5505,8 +6304,7 @@ module.exports = {
     startLevel,
     // 🟢 [唯一真理函数] 判断鸭子是否可以卖出
     canSellDuck,
-    // 🟢 [批次18] 研究升级系统
-    buyResearchUpgrade,
+    // 🟢 [已删除] 研究升级系统已移除
     // 🟢 [批次11] 关卡完成检查
     applyLevelConfig,
     // 🟢 [修复] 进入下一关
@@ -5520,6 +6318,8 @@ module.exports = {
     saveProgress,
     // 🟢 [批次22] 配队推荐和一键配队
     recommendTeam,
+    // 🌿 [生态平衡系统] 生态状态检测
+    getEcologicalStatus,
     autoTeamSetup,
     // 🟢 [批次23] 任务系统
     generateDailyQuests,
@@ -5538,5 +6338,8 @@ module.exports = {
     // 🟢 [池塘状态效果] 应用环境状态效果
     applyPondStateEffects,
     // 🟢 [稳定性] 清理登录按钮（避免 view parent not found）
-    destroyLoginButton
+    destroyLoginButton,
+    // 🎨 [深度UI优化] 智能情报系统
+    pushTicker,
+    updateTicker
 };

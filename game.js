@@ -14,6 +14,7 @@ const { drawLobbyScreen } = require('./js/screens/lobby_screen.js');
 const { updateGameScreen, drawGameScreen } = require('./js/screens/game_screen.js');
 const { updateCollectionScreen, drawCollectionScreen } = require('./js/screens/collection_screen.js');
 const { updateWeatherUI, drawWeatherUI } = require('./js/ui_weather.js');
+const { drawWeatherEffects } = require('./js/weather_effects.js');
 const { getTopHudLayout, getRightIconLayout, getBottomControlsLayout, getPopupLayout, getBagGridLayout, getShopLayout, getRankLayout, getPausedLayout, getDogPopupLayout, getWarehouseLayout, getStartLayout, getLevelUpLayout, getStoryLayout, getGuideLayout, getGameOverLayout } = require('./js/ui_layout.js');
 const { initInputHandler, updateClickableCandidates } = require('./js/input_handler.js');
 const { gotoScreen } = require('./js/screen_router.js');
@@ -117,37 +118,16 @@ function getPondBackgroundImage() {
 }
 
 // 🟢 [鱼塘背景&天气] 绘制天气叠加层（不影响 UI）
+// 🌦️ [天气效果升级] 使用程序化天气效果替代静态遮罩
 function drawWeatherOverlay() {
     const env = state.env || {};
-    let overlay = null;
-    if (env.weather === 'rain') overlay = IMG.overlay_rain;
-    else if (env.weather === 'cold') overlay = IMG.overlay_snow;
-    else if (env.weather === 'fog') overlay = IMG.overlay_fog;
-    else if (env.weather === 'heat') overlay = IMG.overlay_heat;
-    if (!overlay || !overlay.complete) return;
-
-    ctx.save();
-    // 🟢 [资源重构] 按需求设置透明度：fog 0.35, heat 0.18, 其他 0.25
-    let alpha = 0.25; // 默认
-    if (env.weather === 'fog') alpha = 0.35;
-    else if (env.weather === 'heat') alpha = 0.18;
-    ctx.globalAlpha = alpha;
-
-    // 简单滚动，避免静态“贴图感”
-    const w = screenWidth;
-    const h = screenHeight;
-    const speed = (env.weather === 'rain') ? 3 : (env.weather === 'cold') ? 1 : 0.6;
-    const offY = Math.floor((state.frameCount * speed) % h);
-
-    // 平铺两张
-    try {
-        ctx.drawImage(overlay, 0, -offY, w, h);
-        ctx.drawImage(overlay, 0, h - offY, w, h);
-    } catch (e) {
-        // 忽略绘制异常
+    let weatherType = env.weather || 'normal';
+    
+    
+    // 🌦️ [天气效果升级] 使用程序化天气效果
+    if (weatherType && weatherType !== 'normal') {
+        drawWeatherEffects(weatherType);
     }
-    ctx.globalAlpha = 1;
-    ctx.restore();
 }
 
 /**
