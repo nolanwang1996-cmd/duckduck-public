@@ -8,7 +8,8 @@
 // 3. 生产环境建议使用环境变量，避免硬编码
 
 // ⚠️ 生产环境请修改此值或使用环境变量
-const CLOUD_ROOT = 'https://636c-cloud1-9gwwux576acc9ba0-1388369501.tcb.qcloud.la/'; 
+// ⚠️ 公开版本：请替换为你的云存储地址
+const CLOUD_ROOT = 'https://your-cloud-storage-url.tcb.qcloud.la/'; 
 
 // 🟢 [鸭子配置系统] 默认内置配置（作为后备）
 const DEFAULT_DUCK_TYPES = {

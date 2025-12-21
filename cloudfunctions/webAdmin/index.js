@@ -3,8 +3,8 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 
 // 🛡️ 管理员密码 - 从环境变量或配置文件读取
-// 优先使用云开发环境变量 ADMIN_PWD，否则使用默认值（生产环境请务必设置环境变量）
-const ADMIN_PWD = process.env.ADMIN_PWD || 'duck666'; 
+// 优先使用云开发环境变量 ADMIN_PWD，否则使用默认值（⚠️ 公开版本：请修改默认密码）
+const ADMIN_PWD = process.env.ADMIN_PWD || 'YOUR_ADMIN_PASSWORD_HERE'; 
 
 exports.main = async (event, context) => {
   // 1. 处理 API 请求 (POST)
